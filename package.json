@@ -10,7 +10,9 @@
     "url": "git+https://github.com/kennylbj/intelligent-ui.git"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/worker.js"
+  ],
   "files": [
     "dist",
     "CHANGELOG.md"
@@ -93,11 +95,11 @@
     "build": "node scripts/build.mjs",
     "lint": "biome check",
     "format": "biome check --write",
-    "tsc": "tsc --noEmit",
+    "tsc": "tsc --noEmit && tsc --noEmit -p src/core",
     "check:english": "node scripts/check-english.mjs",
     "check:messages": "node scripts/check-message.mjs --history",
     "test": "vitest run",
-    "test:browser": "playwright test",
+    "test:browser": "playwright test --grep-invert @alone && playwright test --grep @alone --workers=1",
     "test:consumers": "node test/consumers/run.mjs",
     "eval:run": "node eval/run.mjs",
     "eval:check": "node eval/check.mjs",
@@ -105,9 +107,6 @@
     "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build && pnpm test:browser",
     "prepare": "husky",
     "prepack": "pnpm build"
-  },
-  "engines": {
-    "node": ">=22.0.0"
   },
   "peerDependencies": {
     "antd": "^6.5.0",

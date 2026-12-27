@@ -1,0 +1,6 @@
+{
+  // This folder runs anywhere: the DOM and Node are unknown to it.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["es2022"], "types": [] },
+  "include": ["."]
+}

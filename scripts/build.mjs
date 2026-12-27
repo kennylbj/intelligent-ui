@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, globSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  globSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { guestForEsbuild } from './guest-plugin.mjs';
@@ -26,7 +33,7 @@ const entryPoints = Object.fromEntries(
 );
 const libraryExternal = external.flatMap((name) => [name, `${name}/*`]);
 
-await Promise.all([
+const [, , { metafile }] = await Promise.all([
   // `react/index.js` and the chunks look for the Worker two folders up.
   build({
     ...shared,
@@ -57,9 +64,27 @@ await Promise.all([
     outdir: 'dist',
     format: 'iife',
     minify: true,
+    metafile: true,
     plugins: [guestForEsbuild],
   }),
 ]);
+
+// The Worker holds the code of others, whose licences ask for their text.
+const PACKAGE = /^(.*node_modules\/(@[^/]+\/[^/]+|[^/]+))\//;
+const packages = new Map(
+  Object.keys(metafile.inputs)
+    .map((file) => PACKAGE.exec(file))
+    .filter(Boolean)
+    .map(([, folder, name]) => [name, folder]),
+);
+const licences = [...packages].sort().map(([name, folder]) => {
+  const [file] = globSync(`${folder}/LICEN[SC]E*`);
+  if (!file) throw new Error(`${name} has no licence file`);
+  return `${name}\n\n${readFileSync(file, 'utf8').trim()}`;
+});
+const notice = licences.join(`\n\n${'-'.repeat(60)}\n\n`);
+const worker = readFileSync('dist/worker.js', 'utf8');
+writeFileSync('dist/worker.js', `/*!\n${notice}\n*/\n${worker}`);
 
 execFileSync('pnpm', ['exec', 'tsc', '-p', 'tsconfig.build.json'], {
   stdio: 'inherit',
