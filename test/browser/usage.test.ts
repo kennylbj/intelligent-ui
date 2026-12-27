@@ -254,13 +254,15 @@ test('many UIs share a few Workers and keep their state', async ({
       `<Button label={'add ' + ${i}} onClick={() => setN(n + 1)} /><Text content={'${i}:' + n + '.'} /><p>${'line<br />'.repeat(12)}</p>`,
       `const [n, setN] = useState(0)`,
     );
+  const { page } = sandbox;
+  // The placeholders are short: without this, all of them are near the screen.
+  await page.addStyleTag({ content: '[id^="ui"] { min-height: 200px }' });
   await sandbox.showAll(
     Array.from({ length: 30 }, (_, i) => ({
       key: `ui${i}`,
       source: counter(i),
     })),
   );
-  const { page } = sandbox;
   const at = (i: number) => page.locator(`#ui${i}`);
   // Those far away have not started yet.
   await expect(at(0)).toContainText('0:0.');

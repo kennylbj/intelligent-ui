@@ -76,14 +76,14 @@ The others wait or go to sleep with their state.
 
 Longer texts and lists are cut without an error: texts at 20,000 characters, words without a space at 1,000, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
 
-| What         | Limit                                                   | What the reader sees   |
-| ------------ | ------------------------------------------------------- | ---------------------- |
-| Chart        | 1,000 points in a series, 5,000 altogether, 20 series   | A note below           |
-| Pie          | 7 slices and one for the rest                           | The slice for the rest |
-| Steps, tabs  | 100 steps, 50 tabs                                      | A note below           |
-| Table        | 50 columns, 500 characters in a cell; 15 rows on a page | … and the pages        |
-| Description  | 500 characters below a step                             | …                      |
-| Label, title | 200 characters                                          | …                      |
+| What         | Limit                                                                      | What the reader sees   |
+| ------------ | -------------------------------------------------------------------------- | ---------------------- |
+| Chart        | 1,000 points in a series, 5,000 altogether, 20 series                      | A note below           |
+| Pie          | 7 slices and one for the rest                                              | The slice for the rest |
+| Steps, tabs  | 100 steps, 50 tabs                                                         | A note below           |
+| Table        | 50 columns, 500 characters in a cell and 5,000 in a row; 15 rows on a page | … and the pages        |
+| Description  | 500 characters below a step                                                | …                      |
+| Label, title | 200 characters                                                             | …                      |
 
 ## Your own components
 
