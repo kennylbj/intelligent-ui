@@ -66,12 +66,13 @@ A program that goes over one of these limits stops, or is drawn without its end,
 | Memory                                      | 32 MB             |
 | Components in one UI                        | 1,000             |
 | Table cells, steps and the like in one UI   | about 10,000      |
+| Text in one UI                              | about 100,000     |
 | Elements and texts in one UI                | 5,000             |
 | UIs running at the same time, over the page | 6                 |
 
 The others wait or go to sleep with their state.
 
-Longer texts and lists are cut without an error: texts at 20,000 characters, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
+Longer texts and lists are cut without an error: texts at 20,000 characters, words without a space at 1,000, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
 
 | What         | Limit                                                   | What the reader sees   |
 | ------------ | ------------------------------------------------------- | ---------------------- |
@@ -79,6 +80,7 @@ Longer texts and lists are cut without an error: texts at 20,000 characters, lis
 | Pie          | 7 slices and one for the rest                           | The slice for the rest |
 | Steps, tabs  | 100 steps, 50 tabs                                      | A note below           |
 | Table        | 50 columns, 500 characters in a cell; 15 rows on a page | … and the pages        |
+| Description  | 500 characters below a step                             | …                      |
 | Label, title | 200 characters                                          | …                      |
 
 ## Your own components
@@ -129,7 +131,7 @@ ask('…') in a click puts a text into the user's message box.`,
 
 This is only the bare minimum. `src/antd/locale/zh/guide.md` in the repository is a template that was tested with a real model.
 
-A component gets data and elements in its props. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
+A component gets data in its props, and elements in `children` and `object[]` props only: elsewhere an element becomes its text. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
 
 Use `useDraft` in every field the user types in. The sandbox answers a few milliseconds after each key press, and without the hook letters typed in the middle of a text are lost.
 

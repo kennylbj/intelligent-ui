@@ -20,8 +20,9 @@ export type PropType =
  * object writes the guide, filters the props and gives the TypeScript types.
  *
  * Prop types:
- * - `string`, `number`, `boolean`, `number|string`, `string[]`, `object[]`
+ * - `string`, `number`, `boolean`, `number|string`, `string[]`
  * - `{key,title}[]`, `{value,label}[]`, `{title,description?}[]`
+ * - `object[]`: rows with any fields. Only here can a value be an element
  * - `"a"|"b"`: one of these words
  * - `action`: a function the user runs by clicking
  * - `children`: nested content
@@ -49,8 +50,11 @@ const BIND = 'bind:';
 
 const bare = (type: string): string => type.replace(/\?$/, '');
 
-/** How the renderer treats each prop of a component. */
-export type PropKind = 'data' | 'action' | 'change';
+/**
+ * How the renderer treats each prop of a component. `data` holds no elements:
+ * one that a program puts there becomes its text. `rows` may hold some.
+ */
+export type PropKind = 'data' | 'rows' | 'action' | 'change';
 
 /** The props a component may receive. Everything else is dropped. */
 export const propKinds = (
@@ -61,8 +65,11 @@ export const propKinds = (
     ...spec.accepts,
     ...spec.props,
   })) {
-    if (bare(type) === 'children') continue;
-    kinds.set(name, bare(type) === 'action' ? 'action' : 'data');
+    const kind = { children: null, action: 'action', 'object[]': 'rows' }[
+      bare(type)
+    ] as PropKind | null | undefined;
+    if (kind === null) continue;
+    kinds.set(name, kind ?? 'data');
     if (type.startsWith(BIND)) kinds.set('onChange', 'change');
   }
   return kinds;

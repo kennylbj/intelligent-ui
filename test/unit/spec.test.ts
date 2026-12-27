@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { template } from '../../src/antd/locale/zh/guide.js';
 import { spec } from '../../src/antd/spec.js';
 import { buildGuide } from '../../src/core/index.js';
-import type { ComponentSpec } from '../../src/core/spec.js';
+import { type ComponentSpec, propKinds } from '../../src/core/spec.js';
 
 /*
  * Saved chats use these components, props and words. When this fails because
@@ -29,4 +29,26 @@ test('the guide is the one that was tested', () => {
   expect(buildGuide(spec, template)).toBe(
     readFileSync('test/data/guide.zh.txt', 'utf8'),
   );
+});
+
+test('elements are allowed in rows only', () => {
+  const kinds = propKinds({
+    about: '',
+    props: {
+      label: 'string',
+      rows: 'object[]?',
+      options: '{value,label}[]',
+      value: 'bind:string',
+      onClick: 'action?',
+      children: 'children',
+    },
+  });
+  expect(Object.fromEntries(kinds)).toEqual({
+    label: 'data',
+    rows: 'rows',
+    options: 'data',
+    value: 'data',
+    onChange: 'change',
+    onClick: 'action',
+  });
 });

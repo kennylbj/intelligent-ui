@@ -6,7 +6,7 @@ import type {
   Node,
   Value,
 } from '../core/protocol.js';
-import { visibleText } from './text.js';
+import { visibleText } from '../core/text.js';
 
 /*
  * A program shares its realm with the guest runtime and can make it return
@@ -38,8 +38,19 @@ function tooLarge(what: string): never {
   throw new CheckError(`The drawing has too many ${what}`);
 }
 
+/** Text that no line can break in: no spaces, and nothing from East Asia. */
+const WORD = /[^\s\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\uffef]+/g;
+
+const shorten = (text: string, length: number): string =>
+  text.length > length ? `${text.slice(0, length)}\u2026` : text;
+
 const cut = (text: string): string =>
-  text.length > LIMITS.text ? `${text.slice(0, LIMITS.text)}\u2026` : text;
+  text.length > LIMITS.word
+    ? shorten(
+        text.replace(WORD, (word) => shorten(word, LIMITS.word)),
+        LIMITS.text,
+      )
+    : text;
 
 const readTree = (tree: unknown): Node => {
   let nodes = 0;
@@ -163,7 +174,7 @@ export const readResult = (text: string): Result => {
       const code = String(error.code);
       result.error = {
         code: (CODES.has(code) ? code : 'render') as Failure['code'],
-        message: String(error.message).slice(0, 500),
+        message: visibleText(String(error.message), 500),
       };
     }
     if (drawing !== undefined) result.drawing = readDrawing(drawing);

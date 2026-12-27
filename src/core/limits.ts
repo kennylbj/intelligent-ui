@@ -11,10 +11,17 @@ export const LIMITS = {
    * kit says of them. The page needs about a tenth of a millisecond for each.
    */
   size: 10_000,
+  /** Characters that count as one element. */
+  sizedText: 10,
   /** The size of a component of which the kit says nothing. */
   defaultSize: 10,
   /** Characters of one text. The rest is cut off. */
   text: 20_000,
+  /**
+   * Characters without a place to break the line. Such text takes the page
+   * quadratic time in some scripts.
+   */
+  word: 1000,
   /** Items of one list. The rest is cut off. */
   items: 2000,
   /** Nesting of elements. */

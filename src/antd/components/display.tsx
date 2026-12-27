@@ -7,12 +7,7 @@ import {
   Typography,
   theme,
 } from 'antd';
-import {
-  type ComponentProps,
-  createContext,
-  type ReactNode,
-  useContext,
-} from 'react';
+import type { ReactNode } from 'react';
 import {
   oneOf,
   type Props,
@@ -97,20 +92,6 @@ interface Line {
   cells: Record<string, unknown>;
 }
 
-/*
- * A table that scrolls draws every title a second time, in a hidden row for
- * measuring. Tables inside of titles would double with every level.
- */
-const InHeader = /* @__PURE__ */ createContext(false);
-const HeaderCell = (props: ComponentProps<'th'>) => (
-  <InHeader value>
-    <th {...props} />
-  </InHeader>
-);
-const Title = ({ children }: { children: ReactNode }) =>
-  useContext(InHeader) && children;
-const TABLE_PARTS = { header: { cell: HeaderCell } };
-
 /** Long texts wrap, in a table that is otherwise as wide as it needs to be. */
 const CELL = { ...LINES, maxWidth: 240, minWidth: '100%' };
 
@@ -129,15 +110,12 @@ const readColumns = (columns: unknown, areLists: boolean) => {
     const field = toPlain(dataIndex ?? key ?? i);
     if (!byField.has(field)) byField.set(field, toLabel(title ?? field));
   });
+  const most = Math.min(MOST.cell, MOST.line / byField.size);
   return [...byField].map(([field, title]) => ({
     key: field,
-    title: (
-      <Title>
-        <div style={CELL}>{title}</div>
-      </Title>
-    ),
+    title: <div style={CELL}>{title}</div>,
     render: (_: unknown, { cells }: Line) => (
-      <div style={CELL}>{toCell(cells[field])}</div>
+      <div style={CELL}>{toCell(cells[field], most)}</div>
     ),
   }));
 };
@@ -148,18 +126,14 @@ export const Table = ({ columns, rows }: Props<'Table'>) => {
     cells: (cells ?? {}) as Record<string, unknown>,
   }));
   return (
-    // This table may itself be in the title of another one.
-    <InHeader value={false}>
-      <AntTable<Line>
-        size="small"
-        components={TABLE_PARTS}
-        style={useBlockStyle()}
-        scroll={{ x: 'max-content' }}
-        pagination={lines.length > MOST.rows && { pageSize: MOST.rows }}
-        dataSource={lines}
-        columns={readColumns(columns, Array.isArray(lines[0]?.cells))}
-      />
-    </InHeader>
+    <AntTable<Line>
+      size="small"
+      style={useBlockStyle()}
+      scroll={{ x: 'max-content' }}
+      pagination={lines.length > MOST.rows && { pageSize: MOST.rows }}
+      dataSource={lines}
+      columns={readColumns(columns, Array.isArray(lines[0]?.cells))}
+    />
   );
 };
 
@@ -177,7 +151,7 @@ export const Steps = ({ items, current }: Props<'Steps'>) => (
             : { title: item };
         return {
           title: toLabel(title),
-          content: toText(description),
+          content: toCell(description ?? ''),
         };
       })}
     />

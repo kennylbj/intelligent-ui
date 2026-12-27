@@ -17,6 +17,8 @@ import { Cut, useBlockStyle } from './layout.js';
 const HEIGHT = 260;
 /** Of a pie whose names are below it and not around it. */
 const LOW = 180;
+/** A canvas takes memory by its size. */
+const WIDEST = 1600;
 
 /** Whether a colour of the theme is a dark one. */
 const isDark = (color: string): boolean => {
@@ -125,8 +127,16 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   const style = useBlockStyle();
   if (isMissing) return <Nothing why={text.noChart} />;
   return (
-    <div style={style}>
-      <div ref={box} data-chart={chart.type} style={{ height }} />
+    <div style={{ ...style, maxWidth: WIDEST }}>
+      <div style={{ position: 'relative', height, minWidth: 160 }}>
+        {/* Out of the flow: a canvas has a width of its own. A table would
+            grow to it, the canvas follow, and so on. */}
+        <div
+          ref={box}
+          data-chart={chart.type}
+          style={{ position: 'absolute', inset: 0 }}
+        />
+      </div>
       {legend && <Legend items={legend} />}
     </div>
   );

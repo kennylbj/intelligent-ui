@@ -8,7 +8,12 @@ import {
 } from 'react';
 import { LIMITS } from '../core/limits.js';
 import type { Element, Node, Value } from '../core/protocol.js';
-import { type KitSpec, type PropKind, propKinds } from '../core/spec.js';
+import {
+  hasChildren,
+  type KitSpec,
+  type PropKind,
+  propKinds,
+} from '../core/spec.js';
 import type { Kit } from '../kit/defineKit.js';
 
 export interface Target {
@@ -33,23 +38,26 @@ const TAGS = new Set(
 const EMPTY = new Set(['br', 'hr']);
 const WRAPPED = { whiteSpace: 'pre-wrap' } as const;
 
-const kindsOfKit = new WeakMap<
-  KitSpec,
-  Map<string, ReadonlyMap<string, PropKind>>
->();
+interface Known {
+  kinds: ReadonlyMap<string, PropKind>;
+  /** Takes nested content. */
+  nests: boolean;
+}
 
-const kindsOf = (spec: KitSpec, name: string) => {
-  let kinds = kindsOfKit.get(spec);
-  if (!kinds) {
-    kinds = new Map(
+const knownOfKit = new WeakMap<KitSpec, Map<string, Known>>();
+
+const lookUp = (spec: KitSpec, name: string): Known | undefined => {
+  let known = knownOfKit.get(spec);
+  if (!known) {
+    known = new Map(
       Object.entries(spec).map(([key, component]) => [
         key,
-        propKinds(component),
+        { kinds: propKinds(component), nests: hasChildren(component) },
       ]),
     );
-    kindsOfKit.set(spec, kinds);
+    knownOfKit.set(spec, known);
   }
-  return kinds.get(name);
+  return known.get(name);
 };
 
 /** What a component passed to a handler, without events and other objects. */
@@ -123,22 +131,31 @@ const TooMuch = ({
   return null;
 };
 
-/** Data for a component. Elements in it are drawn; nothing in it can run. */
-const readData = (value: Value, key: string, pass: Pass): unknown => {
+/** The text of a node, for places that take nothing else. */
+const wordsOf = (node: Node): string => {
+  if (typeof node === 'string') return node;
+  return node.t === 'br' ? '\n' : (node.c ?? []).map(wordsOf).join('');
+};
+
+/** Data for a component. Nothing in it can run. */
+const readData = (
+  value: Value,
+  key: string,
+  drawElement: (element: Element, key: string) => ReactNode,
+): unknown => {
   if (typeof value !== 'object' || value === null) return value;
+  const read = (item: Value, name: string) => readData(item, name, drawElement);
   if (Array.isArray(value)) {
-    return value.map((item, i) => readData(item, String(i), pass));
+    return value.map((item, i) => read(item, String(i)));
   }
-  if ('$el' in value) {
-    return drawNode(value.$el as unknown as Element, key, pass);
-  }
+  if ('$el' in value) return drawElement(value.$el as unknown as Element, key);
   return Object.fromEntries(
-    Object.entries(value).map(([name, item]) => [
-      name,
-      readData(item, name, pass),
-    ]),
+    Object.entries(value).map(([name, item]) => [name, read(item, name)]),
   );
 };
+
+/** The click that an action already answered. */
+let answered: Event | undefined;
 
 /**
  * A function reaches a component only as a prop that is meant for one. Inside
@@ -155,20 +172,38 @@ const readProp = (
     typeof value === 'object' && value !== null && !Array.isArray(value)
       ? value.$fn
       : undefined;
-  if (kind === 'data') {
-    return handler === undefined ? readData(value, name, pass) : undefined;
+  if (kind === 'data' || kind === 'rows') {
+    if (handler !== undefined) return undefined;
+    // An element is only drawn where a component expects one. Each place that
+    // draws elements multiplies what a short program can put on the page.
+    return readData(value, name, (element, key) =>
+      kind === 'rows' ? drawNode(element, key, pass) : wordsOf(element),
+    );
   }
   if (typeof handler !== 'string') return undefined;
-  return (...args: unknown[]) =>
-    pass.call(
-      handler,
-      args.map((arg) => toValue(arg) ?? null),
-      kind === 'action',
-    );
+  const click = kind === 'action';
+  return (...args: unknown[]) => {
+    // One click runs one action: the innermost, which hears of it first.
+    const { event } = globalThis;
+    if (click && event && event === answered) return Promise.resolve();
+    if (click) answered = event;
+    const values = args.map((arg) => toValue(arg) ?? null);
+    return pass.call(handler, values, click);
+  };
 };
 
 const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
-  if (typeof node === 'string') return node;
+  // What is left out is always the end.
+  if (pass.left < 0) return null;
+  const take = (size: number, name: string) => {
+    pass.left -= size;
+    return pass.left < 0 ? (
+      <TooMuch key={key} name={name} onCrash={pass.onCrash} />
+    ) : null;
+  };
+  const sizeOf = (text: string) => text.length / LIMITS.sizedText;
+
+  if (typeof node === 'string') return take(sizeOf(node), 'text') ?? node;
   const { t: type, p: props = {}, c: nodes = [] } = node;
   const drawChildren = () =>
     nodes.map((child) =>
@@ -181,27 +216,32 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   }
 
   const { kit, onCrash } = pass;
-  const kinds = kindsOf(kit.spec, type);
-  if (!kinds) return createElement(Fragment, { key }, ...drawChildren());
+  const known = lookUp(kit.spec, type);
+  if (!known) return createElement(Fragment, { key }, ...drawChildren());
 
-  // Before the children, so that what is left out is always the end.
-  if (pass.left < 0) return null;
-  pass.left -= kit.sizes[type]?.(props) ?? LIMITS.defaultSize;
-  if (pass.left < 0) return <TooMuch key={key} name={type} onCrash={onCrash} />;
+  const texts = Object.values(props).filter((prop) => typeof prop === 'string');
+  const size = texts.reduce(
+    (sum, text) => sum + sizeOf(text),
+    kit.sizes[type]?.(props) ?? LIMITS.defaultSize,
+  );
+  const end = take(size, type);
+  if (end) return end;
 
-  const known: Record<string, unknown> = {};
-  for (const [name, kind] of kinds) {
+  const given: Record<string, unknown> = {};
+  for (const [name, kind] of known.kinds) {
     if (Object.hasOwn(props, name)) {
       const value = readProp(props[name] as Value, kind, name, pass);
-      if (value !== undefined) known[name] = value;
+      if (value !== undefined) given[name] = value;
     }
   }
+  // Some programs write a text between the tags that belongs into a prop.
+  const children = known.nests ? drawChildren() : nodes.map(wordsOf);
   return (
     <Boundary key={key} name={type} onCrash={onCrash}>
       {createElement(
         kit.components[type] as ComponentType<any>,
-        known,
-        ...drawChildren(),
+        given,
+        ...children,
       )}
     </Boundary>
   );

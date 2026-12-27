@@ -537,9 +537,23 @@ describe('limits and attacks', () => {
     expect(drawing).toMatchObject({ tree: 'x', state: null, lossy: true });
   });
 
+  // Browsers need quadratic time for them in some scripts.
+  test('words that no line can hold are cut, texts of East Asia are not', () => {
+    const { text } = new Program(
+      app(
+        '',
+        `<Text content={['x'.repeat(3000), '\\u4e2d'.repeat(3000), 'y '.repeat(1500)].join(' ')} />`,
+      ),
+    );
+    const [word, chinese, ...rest] = text.split(' ');
+    expect(word).toBe(`${'x'.repeat(1000)}\u2026`);
+    expect(chinese).toHaveLength(3000);
+    expect(rest).toHaveLength(1501);
+  });
+
   test('a text of any length is cut', () => {
     const program = new Program(
-      app('', "{'x'.repeat(50000)}<Text content={'y'.repeat(50000)} />"),
+      app('', "{'x '.repeat(25000)}<Text content={'y '.repeat(25000)} />"),
     );
     expect(program.text.length).toBeLessThan(40_010);
   });

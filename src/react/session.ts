@@ -8,6 +8,7 @@ import {
   type ToWorker,
   type Value,
 } from '../core/protocol.js';
+import { visibleText } from '../core/text.js';
 import { sharedPool, type Tenant, type WorkerPool } from './pool.js';
 
 export interface SessionOptions {
@@ -285,6 +286,7 @@ export class Session implements Tenant {
 
   private receive(message: FromWorker): void {
     if ('type' in message) {
+      if (this.ready) return;
       clearTimeout(this.timer);
       if (message.protocol !== PROTOCOL) {
         this.giveUp('The Worker file belongs to another version');
@@ -345,7 +347,9 @@ export class Session implements Tenant {
         this.dropCalls();
       }
       if (error) onError(error);
-      const text = drawing.asks.at(-1);
+      // Checked in the Worker as well, but a program that broke out of the
+      // sandbox would be in there.
+      const text = visibleText(String(drawing.asks?.at(-1) ?? ''), LIMITS.ask);
       if (job?.type === 'call' && job.click && text) onAsk(text);
     } else {
       // An answer with nothing in it would be asked for again and again.

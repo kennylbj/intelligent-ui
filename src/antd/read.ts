@@ -1,6 +1,7 @@
 import { isValidElement, type ReactNode } from 'react';
 import type { PropsOf } from '../kit/defineKit.js';
 import { text } from './locale/zh/text.js';
+import { MOST } from './sizes.js';
 import type { Spec } from './spec.js';
 
 /** Props of one component of the kit. */
@@ -92,10 +93,11 @@ const cut = (value: ReactNode, length: number): ReactNode =>
 
 /** A title, a label, a unit: anything that should fit on a line. */
 export const toLabel = (value: unknown, children?: ReactNode): ReactNode =>
-  cut(toText(value, children), 200);
+  cut(toText(value, children), MOST.label);
 
 /** What a table shows in one cell. */
-export const toCell = (value: unknown): ReactNode => cut(toNode(value), 500);
+export const toCell = (value: unknown, most: number = MOST.cell): ReactNode =>
+  cut(toNode(value), most);
 
 export const oneOf = <Word extends string>(
   value: unknown,

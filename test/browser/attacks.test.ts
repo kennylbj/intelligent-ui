@@ -263,6 +263,7 @@ test.describe('a short program can not fill the page', () => {
       100,
       '<Table key={i} columns={Array(50).fill(0)} rows={Array(15).fill(0)} />',
     ],
+    ['texts', 60, `<Text key={i} content={'word '.repeat(3000)} />`],
     ['steps', 60, `<Steps key={i} items={Array(100).fill({ title: 'x' })} />`],
     [
       'charts',
@@ -276,7 +277,7 @@ test.describe('a short program can not fill the page', () => {
       await expect.poll(() => sandbox.errors()).toHaveLength(1);
       expect((await sandbox.errors())[0]?.message).toContain('too much');
       const elements = await sandbox.ui.locator('*').count();
-      expect(elements).toBeGreaterThan(100);
+      expect(elements).toBeGreaterThan(name === 'texts' ? 5 : 100);
       expect(elements).toBeLessThan(40_000);
     });
   }
@@ -285,6 +286,88 @@ test.describe('a short program can not fill the page', () => {
     await sandbox.show(app(many(1100, '<Tag key={i} text="x" />')));
     await expect(sandbox.ui).toHaveText('failed');
     expect(await sandbox.errors()).toMatchObject([{ code: 'limit' }]);
+  });
+});
+
+// Some components draw a list of tabs again for each of its tabs, and measure
+// it each time.
+test('a label can not hold components', async ({ sandbox }) => {
+  const select = `<Select label="l" value="a" options={[{ value: 'a', label: 'a' }]} onChange={() => {}} />`;
+  const start = `export default function App() { return (<Stack><Text content="top" />${select}`;
+  await sandbox.show(start, true);
+  await expect(sandbox.ui).toContainText('top');
+  await sandbox.update(
+    `${start}<Tabs><TabItem label={<Stack>{Array.from({ length: 50 }, (_, i) => <TabItem key={i} label="t">x</TabItem>)}${select}</Stack>}>y</TabItem></Tabs></Stack>); }`,
+  );
+  await expect(sandbox.ui.getByRole('tab')).toHaveText('x'.repeat(50));
+  await expect(sandbox.ui.locator('.ant-select')).toHaveCount(1);
+});
+
+test.describe('long texts are drawn in time', () => {
+  for (const [name, letters] of [
+    ['Devanagari', '\\u0915\\u094d\\u0937\\u093f'],
+    ['Hebrew and Latin letters', '\\u05d0a'],
+    ['Arabic words', '\\u0627\\u0644\\u0639 '],
+  ]) {
+    test(name as string, async ({ sandbox }) => {
+      await sandbox.show(
+        app(
+          `<Text content="top" />{Array.from({ length: 95 }, (_, i) => <Text key={i} content={t} />)}`,
+          `const t = '${letters}'.repeat(4900)`,
+        ),
+      );
+      await expect(sandbox.ui).toContainText('top');
+      // The page answers again.
+      await sandbox.page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(done)),
+      );
+    });
+  }
+});
+
+test.describe('charts in a wide table', () => {
+  const chart = `<Chart type="line" x="a" y={['b']} data={[{ a: 'x', b: 1 }]} />`;
+
+  test('do not grow with it', async ({ sandbox }) => {
+    await sandbox.show(
+      app(
+        `<Table columns={['a']} rows={[[<Stack>${`<Text content={'W'.repeat(1000)} />`.repeat(5)}${chart}</Stack>]]} />`,
+      ),
+    );
+    const canvas = sandbox.ui.locator('canvas');
+    await expect(canvas).toHaveCount(1);
+    await sandbox.page.waitForTimeout(300);
+    const width = await canvas.evaluate((c) => (c as HTMLCanvasElement).width);
+    expect(width).toBeLessThanOrEqual(1600);
+  });
+
+  test('come to rest', async ({ sandbox }) => {
+    const { page } = sandbox;
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Performance.enable');
+    const layouts = async () => {
+      const { metrics } = await devtools.send('Performance.getMetrics');
+      return metrics.find(({ name }) => name === 'LayoutCount')?.value ?? 0;
+    };
+    for (const [columns, charts] of [
+      [`['a']`, 3],
+      [`['a', 'b']`, 3],
+      [`['a', 'b']`, 8],
+    ] as const) {
+      await sandbox.show(
+        app(
+          `<Table columns={${columns}} rows={[[<Stack row>${chart.repeat(charts)}</Stack>, 1]]} />`,
+        ),
+      );
+      await expect(sandbox.ui.locator('canvas')).toHaveCount(charts);
+      await expect
+        .poll(async () => {
+          const before = await layouts();
+          await page.waitForTimeout(500);
+          return (await layouts()) - before;
+        })
+        .toBeLessThan(5);
+    }
   });
 });
 

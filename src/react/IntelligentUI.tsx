@@ -12,8 +12,10 @@ import {
 import { autoclose } from '../core/autoclose.js';
 import { LIMITS } from '../core/limits.js';
 import type { Failure, Node } from '../core/protocol.js';
+import { visibleText } from '../core/text.js';
 import type { Kit } from '../kit/defineKit.js';
 import { Boundary, drawTree, isBlank, type Target } from './draw.js';
+import { pace } from './pace.js';
 import { Session } from './session.js';
 
 export interface IntelligentUIProps {
@@ -96,11 +98,8 @@ class Crashes {
   private readonly reported = new Set<string>();
 
   add(component: string, error: unknown): void {
-    const message =
-      `<${component}> ${error instanceof Error ? error.message : String(error)}`.slice(
-        0,
-        500,
-      );
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = visibleText(`<${component}> ${reason}`, 500);
     this.found.set(message, { code: 'render', message });
   }
 
@@ -151,6 +150,8 @@ export const IntelligentUI = ({
   const [tree, setTree] = useState<Node | null>(null);
   const [broken, setBroken] = useState<Broken | null>(null);
   const [crashes] = useState(() => new Crashes());
+  /** Cancels a drawing that waits for its turn. */
+  const pending = useRef(() => {});
 
   const now = { onAsk, onError, createWorker, streaming, session };
   const latest = useRef(now);
@@ -166,16 +167,28 @@ export const IntelligentUI = ({
       names: Object.keys(kit.spec),
       createWorker: () => latest.current.createWorker(),
       onDrawing: (drawing, isNewSource) => {
-        crashes.clear();
-        setTree(drawing);
-        if (isNewSource) setBroken(null);
+        pending.current();
+        const draw = () => {
+          crashes.clear();
+          setTree(drawing);
+          if (isNewSource) setBroken(null);
+        };
+        // Whoever clicked something is waiting for the answer.
+        if (!isNewSource) draw();
+        else pending.current = pace(draw, latest.current.streaming ? 4 : 1);
       },
-      onBroken: (failure, code) => setBroken({ failure, source: code }),
+      onBroken: (failure, code) => {
+        pending.current();
+        setBroken({ failure, source: code });
+      },
       onError: (failure) => latest.current.onError?.(failure),
       onAsk: (text) => latest.current.onAsk?.(text),
     });
     setSession(next);
-    return () => next.close();
+    return () => {
+      pending.current();
+      next.close();
+    };
   }, [near, kit, crashes]);
 
   const loads = useRef({
@@ -203,6 +216,7 @@ export const IntelligentUI = ({
       const at = performance.now();
       loads.current = { by: session, source, code, final: !streaming, at };
       if (fresh) {
+        pending.current();
         setTree(null);
         setBroken(null);
       }

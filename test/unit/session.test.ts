@@ -217,6 +217,30 @@ describe('calls', () => {
     expect(events).toEqual(['draw B', 'draw C', 'ask two', 'draw D']);
   });
 
+  // A program that broke out of the sandbox could send anything.
+  test('ask for nothing that the user could not see', () => {
+    const session = opened();
+    void session.call('a', [], true);
+    worker().draw('B', {
+      asks: [`one\u202e two\u200b${'\n'.repeat(50)}three`],
+    });
+    void session.call('a', [], true);
+    worker().draw('C', { asks: ['\u200b'] });
+    expect(events).toEqual(['draw B', 'ask one two\n\nthree', 'draw C']);
+  });
+
+  test('a Worker that says it is ready again changes nothing', () => {
+    const session = opened();
+    void session.call('a', [], true);
+    const count = worker().got.length;
+    worker().ready();
+    worker().ready(PROTOCOL + 1);
+    expect(worker().got).toHaveLength(count);
+    // The time for the answer still runs.
+    vi.advanceTimersByTime(2000);
+    expect(events).toEqual(['error timeout']);
+  });
+
   test('report an error and still draw', async () => {
     const session = opened();
     const done = session.call('a', [], true);

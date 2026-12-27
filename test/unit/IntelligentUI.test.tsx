@@ -9,7 +9,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { StrictMode, Suspense } from 'react';
+import { type ReactNode, StrictMode, Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   type FromWorker,
@@ -65,6 +65,8 @@ const kit = defineKit(
     Button: { about: '', props: { label: 'string', onClick: 'action' } },
     Input: { about: '', props: { label: 'string', value: 'bind:string' } },
     Fragile: { about: '', props: { broken: 'boolean?' } },
+    Card: { about: '', props: { onClick: 'action', children: 'children' } },
+    List: { about: '', props: { rows: 'object[]' } },
   }),
   {
     Stack: ({ children }) => <div>{children}</div>,
@@ -88,6 +90,9 @@ const kit = defineKit(
       if (broken) throw new Error('broken');
       return <i>whole</i>;
     },
+    Card: ({ onClick, children }) => <div onClick={onClick}>{children}</div>,
+    List: ({ rows }) =>
+      rows.map(({ id, text }) => <p key={String(id)}>{text as ReactNode}</p>),
   },
 );
 
@@ -422,5 +427,42 @@ describe('inside the page', () => {
     expect(screen.queryByText('the page is gone')).toBeNull();
     expect(InPage.all[0]?.got.map(({ type }) => type)).toEqual(['load']);
     expect(asks).toEqual([]);
+  });
+
+  test('an element is drawn in rows, and is only text elsewhere', async () => {
+    const element = '<b>bold <i>and more</i><br />end</b>';
+    const { container } = render(
+      <IntelligentUI
+        {...props}
+        source={app(
+          `<Text content={${element}} /><Button label={['a', ${element}]} />` +
+            `<Text content="x">one<b>two</b></Text><List rows={[{ id: 1, text: ${element} }]} />`,
+        )}
+      />,
+    );
+    await screen.findByText('and more');
+    expect(container.querySelector('span')?.textContent).toBe(
+      'bold and more\nend',
+    );
+    expect(container.querySelectorAll('span b, button b')).toHaveLength(0);
+    expect(container.querySelectorAll('p b')).toHaveLength(1);
+  });
+
+  test('one click runs one action, the innermost', async () => {
+    render(
+      <IntelligentUI
+        {...props}
+        source={app(
+          `<Card onClick={() => ask('outer')}><Card onClick={() => ask('middle')}>` +
+            `<Button label="press" onClick={() => ask('inner')} /></Card></Card>`,
+        )}
+      />,
+    );
+    const button = await screen.findByText('press');
+    fireEvent.click(button);
+    await quiet();
+    fireEvent.click(button);
+    await quiet();
+    expect(asks).toEqual(['inner', 'inner']);
   });
 });
