@@ -5,7 +5,11 @@
     "moduleResolution": "node10",
     "strict": true,
     "outDir": "out",
-    "types": []
+    "types": [],
+    "jsx": "react-jsx",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "esModuleInterop": true,
+    "skipLibCheck": true
   },
   "include": ["index.ts"]
 }

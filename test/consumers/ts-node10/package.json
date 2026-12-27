@@ -5,7 +5,9 @@
     "check": "tsc -p . && node out/index.js"
   },
   "dependencies": {
-    "react": "^19.0.0"
+    "antd": "^6.5.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

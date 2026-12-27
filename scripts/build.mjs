@@ -2,11 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, globSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { guestForEsbuild } from './guest-plugin.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 process.chdir(root);
 
-const ENTRIES = ['core', 'kit'];
+const ENTRIES = ['core', 'kit', 'react', 'antd', 'guide'];
 const external = ['react', 'react-dom', 'antd', 'echarts'];
 
 const shared = {
@@ -26,6 +27,7 @@ const entryPoints = Object.fromEntries(
 const libraryExternal = external.flatMap((name) => [name, `${name}/*`]);
 
 await Promise.all([
+  // `react/index.js` and the chunks look for the Worker two folders up.
   build({
     ...shared,
     entryPoints,
@@ -45,6 +47,17 @@ await Promise.all([
     platform: 'node',
     external: libraryExternal,
     supported: { 'dynamic-import': false },
+    // There is no Worker to find in Node.
+    define: { 'import.meta.url': 'undefined' },
+  }),
+  // One file that runs as a module and as a classic worker.
+  build({
+    ...shared,
+    entryPoints: { worker: 'src/sandbox/worker.ts' },
+    outdir: 'dist',
+    format: 'iife',
+    minify: true,
+    plugins: [guestForEsbuild],
   }),
 ]);
 
@@ -59,3 +72,6 @@ for (const file of globSync('dist/esm/**/*.d.ts')) {
   cpSync(file, target);
 }
 writeFileSync('dist/cjs/package.json', '{ "type": "commonjs" }\n');
+
+const { guide } = await import('../dist/esm/guide/index.js');
+writeFileSync('dist/guide.zh.md', guide);

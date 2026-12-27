@@ -20,8 +20,17 @@
   "types": "./dist/esm/core/index.d.ts",
   "typesVersions": {
     "*": {
+      "react": [
+        "./dist/cjs/react/index.d.ts"
+      ],
       "kit": [
         "./dist/cjs/kit/index.d.ts"
+      ],
+      "antd": [
+        "./dist/cjs/antd/index.d.ts"
+      ],
+      "guide": [
+        "./dist/cjs/guide/index.d.ts"
       ]
     }
   },
@@ -36,6 +45,16 @@
         "default": "./dist/cjs/core/index.js"
       }
     },
+    "./react": {
+      "import": {
+        "types": "./dist/esm/react/index.d.ts",
+        "default": "./dist/esm/react/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react/index.d.ts",
+        "default": "./dist/cjs/react/index.js"
+      }
+    },
     "./kit": {
       "import": {
         "types": "./dist/esm/kit/index.d.ts",
@@ -46,6 +65,28 @@
         "default": "./dist/cjs/kit/index.js"
       }
     },
+    "./antd": {
+      "import": {
+        "types": "./dist/esm/antd/index.d.ts",
+        "default": "./dist/esm/antd/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/antd/index.d.ts",
+        "default": "./dist/cjs/antd/index.js"
+      }
+    },
+    "./guide": {
+      "import": {
+        "types": "./dist/esm/guide/index.d.ts",
+        "default": "./dist/esm/guide/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/guide/index.d.ts",
+        "default": "./dist/cjs/guide/index.js"
+      }
+    },
+    "./guide.zh.md": "./dist/guide.zh.md",
+    "./worker.js": "./dist/worker.js",
     "./package.json": "./package.json"
   },
   "scripts": {
@@ -54,12 +95,13 @@
     "format": "biome check --write",
     "tsc": "tsc --noEmit",
     "check:english": "node scripts/check-english.mjs",
+    "check:messages": "node scripts/check-message.mjs --history",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "test:consumers": "node test/consumers/run.mjs",
-    "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build",
+    "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build && pnpm test:browser",
     "prepare": "husky",
-    "prepack": "pnpm build",
-    "check:messages": "node scripts/check-message.mjs --history"
+    "prepack": "pnpm build"
   },
   "engines": {
     "node": ">=22.0.0"
@@ -87,6 +129,7 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
     "@jitl/quickjs-singlefile-mjs-release-sync": "^0.32.0",
+    "@playwright/test": "~1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",

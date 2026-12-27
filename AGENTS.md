@@ -6,8 +6,6 @@ This file provides guidance to AI agents when working with code in this reposito
 
 `@kennylbj/intelligent-ui` lets a language model answer with an interactive UI. The model writes JSX in a `ui` code block. The package runs that code in a sandbox (QuickJS in a Web Worker) and draws the result with a fixed set of React components, in a chat page or any other host.
 
-> Under construction: `/react`, `/antd` and the Worker are described here but not in the package yet.
-
 The package is private for now and may be open-sourced later. Write everything as if it were already public.
 
 ## Commands
@@ -21,9 +19,12 @@ pnpm check:english      # No Chinese outside the data folders
 pnpm tsc                # Type check
 pnpm test               # Unit tests (Vitest)
 pnpm build              # dist/
+pnpm test:browser       # Tests in Chromium, against dist/: build first
 pnpm check:messages     # Commit messages of the whole history
 pnpm test:consumers     # Pack the package and install it into small projects
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
+#                    pnpm playwright test usage -g "typing"
+# Once, for the browser tests: pnpm playwright install chromium --only-shell
 ```
 
 ## Install dependencies
@@ -32,22 +33,44 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 
 ## Architecture
 
-| Folder     | Entry  | Holds                                                               | Needs                     |
-| ---------- | ------ | ------------------------------------------------------------------- | ------------------------- |
-| `src/core` | `.`    | Component descriptions, guide builder, protocol, auto-close, limits | Nothing: no React, no DOM |
-| `src/kit`  | `/kit` | `defineSpec`, `defineKit`, `useDraft`                               | React                     |
+| Folder        | Entry                    | Holds                                                               | Needs                  |
+| ------------- | ------------------------ | ------------------------------------------------------------------- | ---------------------- |
+| `src/core`    | `.`                      | Component descriptions, guide builder, protocol, auto-close, limits | Nothing: no React, DOM |
+| `src/kit`     | `/kit`                   | `defineSpec`, `defineKit`, `useDraft`                               | React                  |
+| `src/react`   | `/react`                 | `<IntelligentUI>`, the sessions and the Worker pool                 | React                  |
+| `src/antd`    | `/antd`                  | The Ant Design components and `antdKit`                             | React, antd, echarts   |
+| `src/guide`   | `/guide`, `/guide.zh.md` | The model guide as text                                             | Nothing                |
+| `src/sandbox` | `/worker.js`             | The Worker: compiler, QuickJS, output checks                        | Nothing: all bundled   |
+
+### How a UI is drawn
+
+1. `<IntelligentUI>` gets the source. While it still grows, `autoclose` turns the text so far into a complete program.
+2. `Session` sends it to a Worker. `WorkerPool` starts Workers for UIs near the screen only, and suspends the least recently used one.
+3. In the Worker, `Engine` compiles the JSX with Sucrase and runs it in QuickJS, on a small React of our own (`src/sandbox/guest`).
+4. The result is a drawing: a plain tree, the saved state, and the texts passed to `ask`. `check.ts` rebuilds all of it from known shapes.
+5. `drawNode` turns the tree into real React elements, with the components and props listed in the kit only.
+6. A handler is a path such as `0.2.1@onClick`. Using it sends a call to the Worker, which answers with the next drawing.
+
+### Security
+
+- The boundary is QuickJS plus `check.ts` in the Worker and `drawNode` on the page. The guest runtime runs in the same QuickJS as the program, which can change it at will. Never trust anything that comes out of it.
+- All limits are in `src/core/limits.ts`. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
+- `ask` reaches the host only in answer to a click, one text per click. The host decides what to do with it and must not send it unseen.
+- Components never put text into HTML, URLs or styles.
 
 Rules for the entry points. Each one has broken a real project before:
 
 - Build both ESM and CommonJS. Jest loads the CommonJS files.
 - Keep `typesVersions` in step with `exports`. TypeScript's older `node10` resolution reads only the former.
 - No top-level await in the Worker. Bundlers that emit classic workers reject it.
+- `dist/worker.js` sits two folders above the file that starts it, both in `esm/react/` and in `esm/chunks/`. Bundlers follow `new URL('../../worker.js', import.meta.url)`.
 - `/antd` and `/kit` never import `/react` or the Worker. Some hosts use the components as ordinary code and can't build a Worker.
 - `"private": true` stays until the package is published on purpose.
 
 ## Key Conventions
 
 - **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning.
+- **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React. When a change breaks one, fix the change and never the fixture.
 - **A change to the guide needs an evaluation run.** The wording was tested with real models; small edits can change the results.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
@@ -56,6 +79,7 @@ Rules for the entry points. Each one has broken a real project before:
 - **TypeScript strict mode** is enabled. Relative imports end in `.js`.
 - **Node >= 22** is required.
 - Keep code beside what uses it.
+- A field the user types in goes through `useDraft`. Read its comment before touching it.
 
 ## Ant Design CLI
 
