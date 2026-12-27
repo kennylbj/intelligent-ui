@@ -71,9 +71,12 @@ QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the
 - The boundary is QuickJS plus `check.ts` in the Worker and `drawNode` on the page. The guest runtime runs in the same QuickJS as the program, which can change it at will. Never trust anything that comes out of it.
 - All limits are in `src/core/limits.ts`, except how much a component draws, which is in `src/antd/sizes.ts`. A component that leaves something out tells the reader (`Cut`). The time limit of 0.3 s is for programs that are merely slow: a hostile one can get around it, and is stopped by the page, which ends a Worker that doesn't answer. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
 - `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
-- Functions reach a component only as `action` or `change` props, never inside data. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
+- Elements are drawn as children and in `object[]` props (the cells of a table) only. Anywhere else an element becomes its text: Ant Design draws some labels several times, and measures them again and again.
+- Functions reach a component only as `action` or `change` props, never inside data. One click runs one action. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
 - Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
-- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`. A component must draw an element it gets only once: twice doubles with every level, and Ant Design does it in the titles of a table that scrolls.
+- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`. Text counts as well, by its length, because the page needs far longer for some scripts than for others. A component must draw an element it gets only once: twice doubles with every level.
+- A component that measures its box must not change the size of that box. A chart that widens its own table cell is measured again, and the two never come to rest.
+- While replies grow, their UIs take turns drawing, and the page rests after each (`src/react/pace.ts`). Otherwise one large UI, redrawn with every few letters, would block the page all the time.
 
 ### Known limits
 
@@ -94,6 +97,8 @@ Rules for the entry points. Each one has broken a real project before:
 - `dist/worker.js` sits two folders above the file that starts it, both in `esm/react/` and in `esm/chunks/`. Bundlers follow `new URL('../../worker.js', import.meta.url)`.
 - `/antd` and `/kit` never import `/react` or the Worker. Some hosts use the components as ordinary code and can't build a Worker.
 - `"private": true` stays until the package is published on purpose.
+
+Until then, projects keep the package as a file. `node scripts/vendor.mjs --tarball <folder> --guide <file>` packs it and puts the tarball and the guide of the same build into them.
 
 ## Key Conventions
 
