@@ -18,8 +18,8 @@ const PLACEHOLDER = '{{components}}';
 
 /** Builds the text that teaches a model which components there are. */
 export const buildGuide = (spec: KitSpec, template: GuideTemplate): string => {
-  if (!template.text.includes(PLACEHOLDER)) {
-    throw new Error(`The guide template has no ${PLACEHOLDER}`);
+  if (template.text.split(PLACEHOLDER).length !== 2) {
+    throw new Error(`The guide template needs one ${PLACEHOLDER}`);
   }
   const line = ([name, component]: [string, ComponentSpec]) => {
     const parts = writeProps(component);

@@ -6,6 +6,8 @@ This file provides guidance to AI agents when working with code in this reposito
 
 `@kennylbj/intelligent-ui` lets a language model answer with an interactive UI. The model writes JSX in a `ui` code block. The package runs that code in a sandbox (QuickJS in a Web Worker) and draws the result with a fixed set of React components, in a chat page or any other host.
 
+> Under construction: `/react`, `/antd` and the Worker are described here but not in the package yet.
+
 The package is private for now and may be open-sourced later. Write everything as if it were already public.
 
 ## Commands
@@ -19,7 +21,8 @@ pnpm check:english      # No Chinese outside the data folders
 pnpm tsc                # Type check
 pnpm test               # Unit tests (Vitest)
 pnpm build              # dist/
-pnpm test:consumers     # Install the packed tarball into small projects (build first)
+pnpm check:messages     # Commit messages of the whole history
+pnpm test:consumers     # Pack the package and install it into small projects
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
 ```
 
@@ -46,7 +49,7 @@ Rules for the entry points. Each one has broken a real project before:
 
 - **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning.
 - **A change to the guide needs an evaluation run.** The wording was tested with real models; small edits can change the results.
-- **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` enforces it.
+- **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
 - **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.
 - **Commit messages** follow conventional commits (`commitlint` with `@commitlint/config-conventional`). Do not add a `Co-Authored-By` trailer. Write the entire message (subject, body and any trailers) in English, with no Chinese characters: when a commit touches Chinese text, describe it in English instead of quoting it.

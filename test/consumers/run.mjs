@@ -18,10 +18,17 @@ import path from 'node:path';
 const here = import.meta.dirname;
 const root = path.resolve(here, '../..');
 const wanted = process.argv.slice(2);
-const names = readdirSync(here, { withFileTypes: true })
+const known = readdirSync(here, { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name)
-  .filter((name) => wanted.length === 0 || wanted.includes(name));
+  .map((entry) => entry.name);
+const unknown = wanted.filter((name) => !known.includes(name));
+if (unknown.length > 0) {
+  console.error(
+    `No such project: ${unknown.join(', ')}. There is ${known.join(', ')}.`,
+  );
+  process.exit(1);
+}
+const names = wanted.length > 0 ? wanted : known;
 
 const run = (command, args, cwd) =>
   new Promise((resolve, reject) => {
@@ -35,6 +42,7 @@ const run = (command, args, cwd) =>
         output += chunk;
       });
     }
+    child.on('error', reject);
     child.on('close', (code) =>
       code === 0
         ? resolve(output)

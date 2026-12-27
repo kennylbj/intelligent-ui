@@ -1,7 +1,11 @@
-// Comments, docs and test names are in English. Chinese is allowed only as
-// data: locale files, recorded replies, evaluation requests and test data.
+// Comments, docs, test names and file names are in English. Chinese is allowed
+// only as data: locale files, recorded replies, evaluation requests, test data.
+//
+//   node scripts/check-english.mjs            all files
+//   node scripts/check-english.mjs --staged   what is about to be committed
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { CJK } from './cjk.mjs';
 
 const ALLOWED = [
   /(^|\/)locale\/zh\//,
@@ -9,30 +13,42 @@ const ALLOWED = [
   /^eval\/requests\//,
   /^test\/data\//,
 ];
-const TEXT = /\.(ts|tsx|js|mjs|cjs|jsx|json|md|yml|yaml|css|html|sh)$/;
-const CJK = /[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]/;
 
-const files = execFileSync(
-  'git',
-  ['ls-files', '--cached', '--others', '--exclude-standard'],
-  { encoding: 'utf8' },
+const staged = process.argv.includes('--staged');
+const git = (...args) =>
+  execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
+
+const files = git(
+  ...(staged
+    ? ['diff', '--cached', '--name-only', '--diff-filter=d', '-z']
+    : ['ls-files', '--cached', '--others', '--exclude-standard', '-z']),
 )
-  .split('\n')
-  .filter((file) => TEXT.test(file) || file.startsWith('.husky/'))
-  .filter((file) => !ALLOWED.some((pattern) => pattern.test(file)));
+  .toString()
+  .split('\0')
+  .filter((file) => file && !ALLOWED.some((pattern) => pattern.test(file)));
+
+const read = (file) => {
+  if (staged) return git('show', `:${file}`);
+  try {
+    return readFileSync(file);
+  } catch {
+    return Buffer.alloc(0); // Deleted but not yet committed.
+  }
+};
 
 const found = [];
 for (const file of files) {
-  let text;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    continue; // Deleted but not yet committed.
-  }
-  text.split('\n').forEach((line, i) => {
-    if (CJK.test(line))
-      found.push(`${file}:${i + 1}: ${line.trim().slice(0, 80)}`);
-  });
+  if (CJK.test(file)) found.push(`${file}: the file name`);
+  const content = read(file);
+  if (content.includes(0)) continue; // Not a text file.
+  content
+    .toString()
+    .split('\n')
+    .forEach((line, i) => {
+      if (CJK.test(line)) {
+        found.push(`${file}:${i + 1}: ${line.trim().slice(0, 80)}`);
+      }
+    });
 }
 
 if (found.length > 0) {

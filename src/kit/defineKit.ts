@@ -1,15 +1,16 @@
 import type { ComponentType, ReactNode } from 'react';
-import type { ComponentSpec, KitSpec } from '../core/spec.js';
+import type { ComponentSpec, KitSpec, ValueType } from '../core/spec.js';
 
 type Row = Record<string, any>;
 
-type Words<S> = S extends `"${infer A}"|${infer Rest}`
-  ? A | Words<Rest>
+// The second parameter keeps the recursion shallow, for long lists of words.
+type Words<S, Found = never> = S extends `"${infer A}"|${infer Rest}`
+  ? Words<Rest, Found | A>
   : S extends `"${infer A}"`
-    ? A
-    : never;
+    ? Found | A
+    : Found;
 
-interface Named {
+interface Values extends Record<ValueType, unknown> {
   string: string;
   number: number;
   boolean: boolean;
@@ -19,6 +20,9 @@ interface Named {
   '{key,title}[]': { key: string; title: string }[];
   '{value,label}[]': { value: string; label: string }[];
   '{title,description?}[]': { title: string; description?: string }[];
+}
+
+interface Named extends Values {
   action: () => void;
   children: ReactNode;
 }

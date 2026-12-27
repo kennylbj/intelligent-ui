@@ -1,3 +1,20 @@
+/** Types of values that a prop can hold. */
+export type ValueType =
+  | 'string'
+  | 'number'
+  | 'boolean'
+  | 'number|string'
+  | 'string[]'
+  | 'object[]'
+  | '{key,title}[]'
+  | '{value,label}[]'
+  | '{title,description?}[]';
+
+type Bare = ValueType | `"${string}"`;
+
+export type PropType =
+  `${Bare | `bind:${Bare}` | 'action' | 'children'}${'' | '?'}`;
+
 /**
  * One component as the model sees it. Prop types are short strings, so a single
  * object writes the guide, filters the props and gives the TypeScript types.
@@ -15,12 +32,12 @@
 export interface ComponentSpec {
   /** What the component is for, in the language of the guide. */
   readonly about: string;
-  readonly props: Readonly<Record<string, string>>;
+  readonly props: Readonly<Record<string, PropType>>;
   /**
    * Props that are drawn but left out of the guide, for spellings that models
    * use without being told about them.
    */
-  readonly accepts?: Readonly<Record<string, string>>;
+  readonly accepts?: Readonly<Record<string, PropType>>;
 }
 
 export type KitSpec = Readonly<Record<string, ComponentSpec>>;
@@ -29,6 +46,8 @@ export type KitSpec = Readonly<Record<string, ComponentSpec>>;
 export const defineSpec = <const S extends KitSpec>(spec: S): S => spec;
 
 const BIND = 'bind:';
+
+const bare = (type: string): string => type.replace(/\?$/, '');
 
 /** How the renderer treats each prop of a component. */
 export type PropKind = 'data' | 'action' | 'change';
@@ -42,16 +61,15 @@ export const propKinds = (
     ...spec.accepts,
     ...spec.props,
   })) {
-    if (type === 'children') continue;
-    kinds.set(name, type.replace(/\?$/, '') === 'action' ? 'action' : 'data');
+    if (bare(type) === 'children') continue;
+    kinds.set(name, bare(type) === 'action' ? 'action' : 'data');
     if (type.startsWith(BIND)) kinds.set('onChange', 'change');
   }
   return kinds;
 };
 
 const writeType = (type: string): string =>
-  type
-    .replace(/\?$/, '')
+  bare(type)
     .replace(BIND, '')
     .replaceAll('"', "'")
     .replace(/^action$/, '() => void');
@@ -59,7 +77,7 @@ const writeType = (type: string): string =>
 /** The props of one component as the guide lists them. */
 export const writeProps = (spec: ComponentSpec): string[] => {
   const props = Object.entries(spec.props).filter(
-    ([, type]) => type !== 'children',
+    ([, type]) => bare(type) !== 'children',
   );
   const lines = props.map(
     ([name, type]) =>
@@ -72,4 +90,4 @@ export const writeProps = (spec: ComponentSpec): string[] => {
 };
 
 export const hasChildren = (spec: ComponentSpec): boolean =>
-  Object.values(spec.props).includes('children');
+  Object.values(spec.props).some((type) => bare(type) === 'children');

@@ -35,10 +35,20 @@ test('text with replacement patterns is copied as it is', () => {
   expect(buildGuide(odd, template)).toContain("- <Money> $& $1 $'. ");
 });
 
-test('a template without a place for the list is refused', () => {
-  expect(() => buildGuide(spec, { ...template, text: 'Use' })).toThrow(
-    '{{components}}',
-  );
+test('a template without exactly one place for the list is refused', () => {
+  for (const text of ['Use', '{{components}} {{components}}']) {
+    expect(() => buildGuide(spec, { ...template, text })).toThrow(
+      '{{components}}',
+    );
+  }
+});
+
+test('optional children are children', () => {
+  const box = defineSpec({
+    Box: { about: 'A box', props: { children: 'children?' } },
+  });
+  expect(buildGuide(box, template)).toContain('- <Box> A box. has children');
+  expect(propKinds(box.Box).size).toBe(0);
 });
 
 test('the renderer knows which props to pass on and which are clicks', () => {
