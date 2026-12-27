@@ -58,9 +58,9 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 ### State
 
 - State belongs to a place in the tree and a component name, as in React. A longer version of the source goes on with it; `fresh` in a `load` message starts without.
-- A longer version and another Worker both evaluate the program again, which makes its constants anew. So the state is written down as text and read again before anything is drawn (`src/sandbox/guest/state.ts`). An object of a constant is written as its place, `ITEMS[1]`, and becomes the object in the same place of the new version. Sucrase's hot-reload transform tells us the constants.
+- A longer version and another Worker both evaluate the program again, which makes its constants anew. So the state is written down as text and read again before anything is drawn (`src/sandbox/guest/state.ts`). An object of a constant is written as its place, `ITEMS[1]`, and becomes the object in the same place of the new version. If the program has changed it in place, its content is written instead. Sucrase's hot-reload transform tells us the constants.
 - Every drawing carries this text, and a suspended UI goes on from there. What isn't data, such as a function made during a click, can't be written down (`lossy`). A longer version in the same Worker still gets it; another Worker doesn't, so such a UI is the last to lose its Worker.
-- When the last version of a reply, or a UI that comes back, fails with its state, `Session` starts it again without.
+- When the last version of a reply, or a UI that comes back, fails with its state, `Session` starts it again without. A click that was waiting for such a UI is dropped. Only the last version is ever reported as broken.
 
 ### Numbers and dates
 
@@ -73,7 +73,7 @@ QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the
 - `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
 - Functions reach a component only as `action` or `change` props, never inside data. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
 - Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
-- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`.
+- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`. A component must draw an element it gets only once: twice doubles with every level, and Ant Design does it in the titles of a table that scrolls.
 
 ### Known limits
 
@@ -81,7 +81,8 @@ Accepted, because they are rare and the finished reply is right or the error is 
 
 - `f(a < b, c > (d))` is read as a type argument, as TypeScript does.
 - While a reply grows, a main component that isn't exported yet shows the placeholder. So does a program with a regular expression right after a condition, `if (a) /["']/.test(b)`.
-- Effects with a list of dependencies don't run again in a longer version or after a suspension, but `let` variables outside of components start again. The same goes for constants made with `Math.random`.
+- Effects with a list of dependencies don't run again in a longer version or after a suspension, but `let` variables outside of components start again. The same goes for constants made with `Math.random`, and for constants changed in place, except where the state holds them.
+- A state with more than 50,000 values starts again in a longer version or after a suspension.
 - `React.Children`, `cloneElement` and other parts of React that small programs don't need are missing.
 - A drawing close to the limits takes the page about a second.
 
