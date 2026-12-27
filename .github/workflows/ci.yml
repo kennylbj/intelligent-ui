@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # New versions of the libraries come out without a change here.
+  schedule:
+    - cron: "0 3 * * 1"
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,9 +35,18 @@ jobs:
           path: test-results
           if-no-files-found: ignore
 
-  # `check` uses the lowest versions that we support.
-  newest:
+  # `check` uses the versions in the lockfile. These are the lowest that we
+  # support, and the newest.
+  versions:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lowest
+            packages: antd@6.5.0 echarts@5.6.0 react@19.0.0 react-dom@19.0.0
+          - name: newest
+            packages: antd@latest echarts@latest react@latest react-dom@latest
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -43,13 +55,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm add -D antd@~6.7.5 echarts@~6.1.0
+      - run: pnpm add -D ${{ matrix.packages }}
       - run: pnpm playwright install --with-deps --only-shell chromium
       - run: pnpm tsc && pnpm test && pnpm build && pnpm test:browser
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-traces-newest
+          name: browser-traces-${{ matrix.name }}
           path: test-results
           if-no-files-found: ignore
 

@@ -1,95 +1,92 @@
 {
   "Stack": {
-    "direction": "data",
-    "row": "data"
+    "children": "children",
+    "direction": "\"column\"|\"row\"?",
+    "row": "boolean?"
   },
   "Section": {
-    "title": "data"
+    "title": "string",
+    "children": "children"
   },
   "Stat": {
-    "label": "data",
-    "value": "data",
-    "unit": "data",
-    "tone": "data"
+    "label": "string",
+    "value": "number|string",
+    "unit": "string?",
+    "tone": "\"success\"|\"warning\"|\"danger\"?"
   },
   "Note": {
-    "text": "data",
-    "tone": "data"
+    "text": "string",
+    "tone": "\"info\"|\"success\"|\"warning\"|\"error\"?"
   },
   "Text": {
-    "content": "data",
-    "muted": "data"
+    "content": "string",
+    "muted": "boolean?"
   },
   "Tag": {
-    "text": "data",
-    "color": "data"
+    "text": "string",
+    "color": "\"green\"|\"red\"|\"orange\"|\"blue\"|\"default\"?"
   },
   "Table": {
-    "columns": "data",
-    "rows": "data"
+    "columns": "{key,title}[]",
+    "rows": "object[]"
   },
   "Chart": {
-    "type": "data",
-    "data": "data",
-    "x": "data",
-    "y": "data",
-    "unit": "data"
+    "type": "\"bar\"|\"line\"|\"pie\"",
+    "data": "object[]",
+    "x": "string",
+    "y": "string[]",
+    "unit": "string?"
   },
   "Tabs": {
-    "value": "data",
-    "onChange": "change"
+    "children": "children",
+    "value": "bind:string?"
   },
   "TabItem": {
-    "value": "data",
-    "label": "data"
+    "label": "string",
+    "children": "children",
+    "value": "string?"
   },
   "Steps": {
-    "items": "data",
-    "current": "data"
+    "items": "{title,description?}[]",
+    "current": "number?"
   },
   "Slider": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change",
-    "min": "data",
-    "max": "data",
-    "step": "data",
-    "unit": "data"
+    "label": "string",
+    "value": "bind:number",
+    "min": "number",
+    "max": "number",
+    "step": "number?",
+    "unit": "string?"
   },
   "NumberInput": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change",
-    "min": "data",
-    "max": "data",
-    "step": "data",
-    "unit": "data"
+    "label": "string",
+    "value": "bind:number",
+    "min": "number?",
+    "max": "number?",
+    "step": "number?",
+    "unit": "string?"
   },
   "Select": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change",
-    "options": "data"
+    "label": "string",
+    "value": "bind:string",
+    "options": "{value,label}[]"
   },
   "Switch": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change"
+    "label": "string",
+    "value": "bind:boolean"
   },
   "Checkbox": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change"
+    "label": "string",
+    "value": "bind:boolean"
   },
   "TextInput": {
-    "label": "data",
-    "value": "data",
-    "onChange": "change",
-    "placeholder": "data"
+    "label": "string",
+    "value": "bind:string",
+    "placeholder": "string?"
   },
   "Button": {
-    "label": "data",
+    "label": "string",
     "onClick": "action",
-    "primary": "data"
+    "primary": "boolean?"
   }
 }

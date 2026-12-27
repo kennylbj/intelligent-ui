@@ -69,7 +69,7 @@ QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the
 ### Security
 
 - The boundary is QuickJS plus `check.ts` in the Worker and `drawNode` on the page. The guest runtime runs in the same QuickJS as the program, which can change it at will. Never trust anything that comes out of it.
-- All limits are in `src/core/limits.ts`. The time limit of 0.3 s is for programs that are merely slow: a hostile one can get around it, and is stopped by the page, which ends a Worker that doesn't answer. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
+- All limits are in `src/core/limits.ts`, except how much a component draws, which is in `src/antd/sizes.ts`. A component that leaves something out tells the reader (`Cut`). The time limit of 0.3 s is for programs that are merely slow: a hostile one can get around it, and is stopped by the page, which ends a Worker that doesn't answer. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
 - `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
 - Functions reach a component only as `action` or `change` props, never inside data. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
 - Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
@@ -97,9 +97,10 @@ Rules for the entry points. Each one has broken a real project before:
 
 ## Key Conventions
 
-- **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all.
+- **Components and props are add-only.** Saved chats contain UI code. A component, a prop or a word that a prop may hold can be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all, and `test/browser/props.test.ts` checks that each one makes a difference on screen.
 - **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
-- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results.
+- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results. `test/data/guide.zh.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
+- **The checker** `eval/judge.mjs` has its own tests, with right and wrong replies in `test/data/samples.mjs`. When it judges a reply wrongly, add the reply there.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
 - **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.

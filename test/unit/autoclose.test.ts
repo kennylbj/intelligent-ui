@@ -51,16 +51,18 @@ describe('cutting recorded replies', () => {
   }, 60_000);
 
   test('a longer text never draws less', () => {
+    const shrunk: string[] = [];
     for (const [name, source] of replies) {
       let last = 0;
       for (let end = 1; end <= source.length; end += 11) {
         const elements = autoclose(source.slice(0, end))?.match(/<[A-Z]/g);
         const count = elements?.length ?? 0;
-        expect([name, end, count >= last]).toEqual([name, end, true]);
+        if (count < last) shrunk.push(`${name} at ${end}`);
         last = count;
       }
     }
-  });
+    expect(shrunk).toEqual([]);
+  }, 60_000);
 });
 
 describe('unfinished code', () => {

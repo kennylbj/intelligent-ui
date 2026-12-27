@@ -53,9 +53,11 @@ With a Content Security Policy, the page needs `worker-src` for the address of t
 
 Built for Chrome 105 and later.
 
+Plain HTML tags in a UI, such as `<p>`, take their colour and font from the page around it. In dark mode, set both there.
+
 ## Limits
 
-A program that goes over a limit stops, or is drawn without its end, and `onError` hears about it.
+A program that goes over one of these limits stops, or is drawn without its end, and `onError` hears about it.
 
 | What                                        | Limit             |
 | ------------------------------------------- | ----------------- |
@@ -67,7 +69,17 @@ A program that goes over a limit stops, or is drawn without its end, and `onErro
 | Elements and texts in one UI                | 5,000             |
 | UIs running at the same time, over the page | 6                 |
 
-The others wait or go to sleep with their state. Longer texts and lists are cut: texts at 20,000 characters, lists at 2,000 items, tables at 50 columns, a suggested message at 2,000 characters.
+The others wait or go to sleep with their state.
+
+Longer texts and lists are cut without an error: texts at 20,000 characters, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
+
+| What         | Limit                                                   | What the reader sees   |
+| ------------ | ------------------------------------------------------- | ---------------------- |
+| Chart        | 1,000 points in a series, 5,000 altogether, 20 series   | A note below           |
+| Pie          | 7 slices and one for the rest                           | The slice for the rest |
+| Steps, tabs  | 100 steps, 50 tabs                                      | A note below           |
+| Table        | 50 columns, 500 characters in a cell; 15 rows on a page | … and the pages        |
+| Label, title | 200 characters                                          | …                      |
 
 ## Your own components
 
@@ -115,7 +127,7 @@ ask('…') in a click puts a text into the user's message box.`,
 });
 ```
 
-This is only the bare minimum. `src/antd/locale/zh/guide.md` is a guide that was tested with a real model.
+This is only the bare minimum. `src/antd/locale/zh/guide.md` in the repository is a template that was tested with a real model.
 
 A component gets data and elements in its props. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
 
@@ -123,20 +135,20 @@ Use `useDraft` in every field the user types in. The sandbox answers a few milli
 
 ## Testing a model
 
-Models differ in how well they write UIs. This asks one 48 requests in Chinese, 40 for a UI and 8 for plain text:
+Models differ in how well they write UIs. In a copy of the repository, this asks one 48 requests in Chinese, 40 for a UI and 8 for plain text:
 
 ```sh
 pnpm build
-EVAL_URL=https://host/v1 EVAL_KEY=... EVAL_MODEL=... pnpm eval:run my-model
-pnpm eval:check my-model
+EVAL_URL=https://host/v1 EVAL_KEY=... EVAL_MODEL=... pnpm eval:run my-model-1
+pnpm eval:check my-model-1
 ```
 
-The first run saves the replies in `eval/results/my-model/`. The check draws them, uses them like a person would, and compares the results. A model passes if at least 95% of the UIs are right and no request for plain text got one. Do it twice, because replies vary.
+The first run saves the replies in `eval/results/my-model-1/`. The check draws them, uses them like a person would, and compares the results. A model passes if at least 95% of the UIs are right and no request for plain text got one. Do it twice, because replies vary. The second run needs another name, such as `my-model-2`: replies that are already there aren't asked for again.
 
 `EVAL_PROMPT=file` sends your own system prompt, with `{{guide}}` where the guide belongs. The other settings are at the top of `eval/run.mjs`.
 
-If only another computer can reach the model, copy `eval/` and `dist/guide.zh.md` there, in the same folders. `node eval/run.mjs my-model` needs nothing but Node 22. Then bring back `eval/results/my-model/` for the check.
+If only another computer can reach the model, copy `eval/` and `dist/guide.zh.md` there, in the same folders. `node eval/run.mjs my-model-1` needs nothing but Node 22. Then bring back `eval/results/my-model-1/` for the check.
 
 ## Development
 
-See [AGENTS.md](AGENTS.md).
+See `AGENTS.md` in the repository.

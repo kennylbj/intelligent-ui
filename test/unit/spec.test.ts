@@ -1,20 +1,32 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { template } from '../../src/antd/locale/zh/guide.js';
 import { spec } from '../../src/antd/spec.js';
-import { type ComponentSpec, propKinds } from '../../src/core/spec.js';
-
-const FILE = 'test/data/props.json';
+import { buildGuide } from '../../src/core/index.js';
+import type { ComponentSpec } from '../../src/core/spec.js';
 
 /*
- * Saved chats use these components and props. When this fails because you added
- * one, add it to the file as well. Never take a line out of the file.
+ * Saved chats use these components, props and words. When this fails because
+ * you added one, add it to the file as well. Never take anything out of it.
  */
-test('every component and prop that ever existed is still there', () => {
+test('everything that a program could ever use is still there', () => {
   const now = Object.fromEntries(
-    Object.entries<ComponentSpec>(spec).map(([name, component]) => [
+    Object.entries<ComponentSpec>(spec).map(([name, { props, accepts }]) => [
       name,
-      Object.fromEntries(propKinds(component)),
+      { ...props, ...accepts },
     ]),
   );
-  expect(now).toEqual(JSON.parse(readFileSync(FILE, 'utf8')));
+  const file = readFileSync('test/data/props.json', 'utf8');
+  expect(now).toEqual(JSON.parse(file));
+});
+
+/*
+ * The wording was tested with real models. When this fails, run the evaluation
+ * described in AGENTS.md with the new guide, and copy dist/guide.zh.md to
+ * test/data/guide.zh.txt once it passes.
+ */
+test('the guide is the one that was tested', () => {
+  expect(buildGuide(spec, template)).toBe(
+    readFileSync('test/data/guide.zh.txt', 'utf8'),
+  );
 });
