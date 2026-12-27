@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import guest from 'virtual:guest';
-import variant from '@jitl/quickjs-singlefile-mjs-release-sync';
 import {
   act,
   cleanup,
@@ -23,6 +22,7 @@ import {
 } from '../../src/react/index.js';
 import { pace } from '../../src/react/pace.js';
 import { Engine, startQuickJS } from '../../src/sandbox/engine.js';
+import { wasmBinary } from './quickjs.js';
 
 /** The real sandbox, on this side of the Worker boundary. */
 class InPage {
@@ -35,7 +35,7 @@ class InPage {
 
   constructor() {
     InPage.all.push(this);
-    void startQuickJS(variant).then((quickjs) => {
+    void startQuickJS(wasmBinary).then((quickjs) => {
       this.engine = new Engine(quickjs, guest);
       this.send({ type: 'ready', protocol: PROTOCOL });
     });

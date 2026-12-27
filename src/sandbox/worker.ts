@@ -1,12 +1,12 @@
 import guest from 'virtual:guest';
-import variant from '@jitl/quickjs-singlefile-browser-release-sync';
+import wasm from '@jitl/quickjs-wasmfile-release-sync/wasm';
 import { type FromWorker, PROTOCOL, type ToWorker } from '../core/protocol.js';
 import { Engine, startQuickJS } from './engine.js';
 
 const send = (message: FromWorker) => self.postMessage(message);
 
 // No top-level await: bundlers that emit classic workers reject it.
-startQuickJS(variant)
+startQuickJS(wasm.buffer)
   .then((quickjs) => {
     const engine = new Engine(quickjs, guest);
     self.onmessage = ({ data }: MessageEvent<ToWorker>) => {

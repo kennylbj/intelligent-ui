@@ -94,6 +94,7 @@ Rules for the entry points. Each one has broken a real project before:
 - Build both ESM and CommonJS. Jest loads the CommonJS files.
 - Keep `typesVersions` in step with `exports`. TypeScript's older `node10` resolution reads only the former.
 - No top-level await in the Worker. Bundlers that emit classic workers reject it.
+- `dist/worker.js` holds QuickJS as base64. The bundler of a project minifies the file again, and one broke it when it was a string of binary data.
 - `dist/worker.js` sits two folders above the file that starts it, both in `esm/react/` and in `esm/chunks/`. Bundlers follow `new URL('../../worker.js', import.meta.url)`.
 - `/antd` and `/kit` never import `/react` or the Worker. Some hosts use the components as ordinary code and can't build a Worker.
 - `"private": true` stays until the package is published on purpose.

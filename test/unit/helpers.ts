@@ -1,14 +1,14 @@
 import guest from 'virtual:guest';
-import variant from '@jitl/quickjs-singlefile-mjs-release-sync';
 import { beforeEach } from 'vitest';
 import type { Element, Node, Value } from '../../src/core/protocol.js';
 import type { Result } from '../../src/sandbox/check.js';
 import { Engine, startQuickJS } from '../../src/sandbox/engine.js';
+import { wasmBinary } from './quickjs.js';
 
-let quickjs = await startQuickJS(variant);
+let quickjs = await startQuickJS(wasmBinary);
 
 beforeEach(async () => {
-  quickjs = await startQuickJS(variant);
+  quickjs = await startQuickJS(wasmBinary);
 });
 
 export const NAMES = ['Stack', 'Text', 'Button', 'Slider', 'Table', 'Tag'];

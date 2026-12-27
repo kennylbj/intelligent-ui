@@ -64,6 +64,9 @@ const [, , { metafile }] = await Promise.all([
     outdir: 'dist',
     format: 'iife',
     minify: true,
+    // As base64. The bundler of a project minifies this file again, and some
+    // break a string with binary data in it.
+    loader: { ...shared.loader, '.wasm': 'binary' },
     metafile: true,
     plugins: [guestForEsbuild],
   }),

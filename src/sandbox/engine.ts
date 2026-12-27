@@ -1,10 +1,10 @@
+import variant from '@jitl/quickjs-wasmfile-release-sync';
 import {
   newQuickJSWASMModuleFromVariant,
   newVariant,
   type QuickJSContext,
   type QuickJSHandle,
   type QuickJSRuntime,
-  type QuickJSSyncVariant,
   type QuickJSWASMModule,
 } from 'quickjs-emscripten-core';
 import { LIMITS } from '../core/limits.js';
@@ -19,15 +19,21 @@ import { compile } from './compile.js';
 import { createFormatters, type Formatter } from './intl.js';
 
 /**
- * Starts QuickJS with a fixed ceiling on its memory. `setMemoryLimit` of the
+ * Starts QuickJS from its WebAssembly file, with a fixed ceiling on its memory. `setMemoryLimit` of the
  * runtime is no use here: in WebAssembly builds it doesn't count the size of
  * the blocks, and a program could fill gigabytes before it applied.
  */
 export const startQuickJS = (
-  variant: QuickJSSyncVariant,
+  wasmBinary: ArrayBuffer,
 ): Promise<QuickJSWASMModule> =>
   newQuickJSWASMModuleFromVariant(
-    newVariant(variant, { wasmMemory: new WebAssembly.Memory(LIMITS.memory) }),
+    newVariant(variant, {
+      wasmBinary,
+      // Never read. Without it, QuickJS makes a URL from `import.meta.url`, which
+      // a classic worker doesn't have, and fails.
+      wasmLocation: 'quickjs.wasm',
+      wasmMemory: new WebAssembly.Memory(LIMITS.memory),
+    }),
   );
 
 const TOO_LONG: Failure = {
