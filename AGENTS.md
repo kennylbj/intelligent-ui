@@ -99,7 +99,7 @@ Rules for the entry points. Each one has broken a real project before:
 - `/antd` and `/kit` never import `/react` or the Worker. Some hosts use the components as ordinary code and can't build a Worker.
 - `"private": true` stays until the package is published on purpose.
 
-Until then, projects keep the package as a file. `node scripts/vendor.mjs --tarball <folder> --guide <file>` packs it and puts the tarball and the guide of the same build into them. Raise the version before a project commits a new tarball: its lockfile holds the checksum of the old one, and an install elsewhere may still have that one cached.
+Until then, projects keep the package as a file. `node scripts/vendor.mjs --tarball <folder> --guide <file>` packs it and puts the tarball and the guide of the same build into them. Raise the version whenever a project gets a new tarball: pnpm doesn't notice that a file with the same name has changed, and goes on with the old one.
 
 ## Key Conventions
 
