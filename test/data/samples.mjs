@@ -100,6 +100,93 @@ return (<Stack><Text content="大额现金交易报告标准是？" /><Select la
 export default function App() { const [n,setN]=useState(12); const [t,setT]=useState(1500); const r=n/t*100; return <Stack><NumberInput label="不良贷款余额" value={n} onChange={setN} unit="亿元" /><NumberInput label="各项贷款余额" value={t} onChange={setT} unit="亿元" /><Stat label="不良贷款率" value={r} unit="%" />{r>1.5 && <Note tone="error" text="不良率超过 1.5%，请预警" />}</Stack>; }
 \`\`\``,
   ],
+  [
+    'h7',
+    `看板已放好：顶部实时统计「未开始、进行中、完成」各有多少项，并显示完成百分比；每项任务旁的按钮按「未开始 → 进行中 → 完成」循环切换。
+
+\`\`\`ui
+export default function App() {
+  const tasks = ['写方案', '做预算', '招标', '签合同', '验收'];
+  const STATUSES = ['未开始', '进行中', '完成'];
+  const [states, setStates] = useState(tasks.map(() => '未开始'));
+
+  const counts = STATUSES.map(s => states.filter(x => x === s).length);
+  const pct = Math.round(counts[2] / tasks.length * 100);
+  const next = s => STATUSES[(STATUSES.indexOf(s) + 1) % 3];
+  const set = (i, s) => setStates(states.map((v, j) => (j === i ? s : v)));
+  const color = s => (s === '完成' ? 'green' : s === '进行中' ? 'blue' : 'default');
+
+  return (
+    <Stack>
+      <Section title="总体进度">
+        <Stack row>
+          <Stat label="未开始" value={counts[0]} unit="项" />
+          <Stat label="进行中" value={counts[1]} unit="项" />
+          <Stat label="完成" value={counts[2]} unit="项" tone="success" />
+          <Stat label="完成百分比" value={pct + '%'} tone={pct === 100 ? 'success' : pct > 0 ? 'warning' : undefined} />
+        </Stack>
+      </Section>
+      <Section title="任务看板">
+        {tasks.map((t, i) => (
+          <Stack key={t} row>
+            <Text content={t} />
+            <Tag text={states[i]} color={color(states[i])} />
+            <Button label={'改为' + next(states[i])} onClick={() => set(i, next(states[i]))} />
+          </Stack>
+        ))}
+      </Section>
+    </Stack>
+  );
+}
+\`\`\`
+
+- 初始 5 项全是「未开始」，完成百分比为 0%。
+- 点任务右的按钮即可切换状态；所有任务都切换为「完成」时，百分比显示 100%，对应数字的显示样式也会改变。`,
+  ],
+  [
+    'h7',
+    `已搭好任务看板，默认全部为未开始，点每项的「切换」按钮即可在未开始 → 进行中 → 完成之间循环，顶部的数量和完成百分比会自动更新。
+
+\`\`\`ui
+export default function App() {
+  const STATUS = ['未开始', '进行中', '完成'];
+  const TASKS = ['写方案', '做预算', '招标', '签合同', '验收'];
+  const [states, setStates] = useState(TASKS.map(() => 0));
+
+  const cycle = (i) => {
+    setStates(prev => prev.map((s, idx) => (idx === i ? (s + 1) % 3 : s)));
+  };
+
+  const todo = states.filter(s => s === 0).length;
+  const doing = states.filter(s => s === 1).length;
+  const done = states.filter(s => s === 2).length;
+  const pct = Math.round((done / TASKS.length) * 100);
+  const tagColor = ['default', 'orange', 'green'];
+
+  return (
+    <Stack>
+      <Section title="进度总览">
+        <Stack row>
+          <Stat label="未开始" value={todo} unit="项" />
+          <Stat label="进行中" value={doing} unit="项" tone="warning" />
+          <Stat label="完成" value={done} unit="项" tone="success" />
+          <Stat label="完成百分比" value={pct} unit="%" tone={pct === 100 ? 'success' : undefined} />
+        </Stack>
+      </Section>
+      <Section title="任务列表">
+        {TASKS.map((name, i) => (
+          <Stack key={name} row>
+            <Text content={name} />
+            <Tag text={STATUS[states[i]]} color={tagColor[states[i]]} />
+            <Button label="切换" onClick={() => cycle(i)} />
+          </Stack>
+        ))}
+      </Section>
+    </Stack>
+  );
+}
+\`\`\``,
+  ],
 ];
 
 export const wrong = [

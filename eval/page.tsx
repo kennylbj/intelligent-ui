@@ -115,6 +115,36 @@ const texts = (hidden: boolean): string[] => {
   return all;
 };
 
+const leaves = (parent: Element): HTMLElement[] =>
+  [...parent.querySelectorAll<HTMLElement>('*')].filter(
+    (element) => element.children.length === 0,
+  );
+
+/** For a choice made of buttons: uses those beside the label. */
+const press = async (label: RegExp, value: string): Promise<string | null> => {
+  let row: Element | null | undefined = leaves(box).find((element) =>
+    label.test(element.textContent ?? ''),
+  );
+  while (row && !row.querySelector('button')) row = row.parentElement;
+  const buttons = [...(row?.querySelectorAll('button') ?? [])];
+  const exact = buttons.find((button) => button.textContent === value);
+  if (exact) {
+    exact.click();
+    await settle();
+    return null;
+  }
+  if (!row || buttons.length !== 1) return `no input for ${label.source}`;
+  // A single button that goes from one value to the next.
+  for (let i = 0; i < 5; i++) {
+    buttons[0]?.click();
+    await settle();
+    if (leaves(row).some((element) => element.textContent === value)) {
+      return null;
+    }
+  }
+  return `no button leads to ${value}`;
+};
+
 const page = {
   read: () => ({
     all: texts(true).join(' '),
@@ -145,7 +175,7 @@ const page = {
         await settle();
         return null;
       }
-      return page.click(`^${value}$`);
+      return press(label, value);
     }
     if (!input && typeof value === 'number') {
       const numbers = all.filter(({ kind }) => kind === 'number');
