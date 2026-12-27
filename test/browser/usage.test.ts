@@ -89,6 +89,16 @@ test.describe('typing', () => {
     await expect(sandbox.ui).toContainText('n=20');
     await input.blur();
     await expect(input).toHaveValue('5');
+
+    await sandbox.show(
+      app(
+        '<NumberInput label="count" max={-3} value={n} onChange={setN} />',
+        'const [n, setN] = useState(-10)',
+      ),
+    );
+    await input.fill('');
+    await input.blur();
+    await expect(input).toHaveValue('-3');
   });
 });
 
@@ -267,6 +277,43 @@ test('many UIs share a few Workers and keep their state', async ({
   await expect(at(0)).toContainText('0:2.');
   await sandbox.showAll([]);
   await expect.poll(async () => (await sandbox.workers()).now).toBe(0);
+});
+
+test('a choice that is not among the options is shown', async ({ sandbox }) => {
+  const heights = [];
+  for (const [value, shown] of [
+    ['a', 'First'],
+    ['', ''],
+    ['c', 'c'],
+  ]) {
+    await sandbox.show(
+      app(
+        `<Select label="choice" value="${value}" options={[{ value: 'a', label: 'First' }]} onChange={() => {}} />`,
+      ),
+    );
+    const select = sandbox.ui.locator('.ant-select');
+    await expect(select).toHaveText(shown as string);
+    heights.push((await select.boundingBox())?.height);
+  }
+  expect(new Set(heights).size).toBe(1);
+  expect(heights[0]).toBeGreaterThan(30);
+});
+
+test('a slider finds steps for its numbers', async ({ sandbox }) => {
+  for (const [numbers, first, next] of [
+    ['min={0} max={1} value={v}', '0', '0.01'],
+    ['min={0} max={100} value={v ?? 100 / 3}', '33.3333', '33.34'],
+  ] as const) {
+    await sandbox.show(
+      app(
+        `<Slider label="rate" ${numbers} onChange={setV} />`,
+        `const [v, setV] = useState(${first === '0' ? 0 : undefined})`,
+      ),
+    );
+    await expect(sandbox.ui).toContainText(first);
+    await sandbox.ui.getByRole('slider').press('ArrowRight');
+    await expect(sandbox.ui).toContainText(next);
+  }
 });
 
 const LONG = 'a text that is as long as a sentence ';

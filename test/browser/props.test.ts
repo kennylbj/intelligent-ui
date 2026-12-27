@@ -110,6 +110,12 @@ const ELSEWHERE = new Set([
   'TabItem.value', // usage.test.ts
 ]);
 
+/** The words that say what a component does anyway. */
+const USUAL: Record<string, string> = {
+  'Stack.direction': '"column"',
+  'Note.tone': '"info"',
+};
+
 const wordsOf = (type: string) =>
   [...type.matchAll(/"([^"]*)"/g)].map(([word]) => word);
 
@@ -126,8 +132,9 @@ for (const [name, { props, accepts }] of Object.entries<ComponentSpec>(spec)) {
     }[name];
     expect('children' in all).toBe(children !== undefined);
 
-    const draw = async (changed: Record<string, string>) => {
+    const draw = async (changed: Record<string, string | null>) => {
       const attributes = Object.entries({ ...example.props, ...changed })
+        .filter(([, value]) => value !== null)
         .map(([prop, value]) => `${prop}=${value}`)
         .join(' ');
       const element = `<${name} ${attributes}>${children ?? ''}</${name}>`;
@@ -146,6 +153,10 @@ for (const [name, { props, accepts }] of Object.entries<ComponentSpec>(spec)) {
       const looks = [];
       for (const word of words) looks.push(await draw({ [prop]: word }));
       expect(new Set(looks).size, prop).toBe(words.length);
+      if (type.endsWith('?') && words.length > 0) {
+        const same = words[looks.indexOf(await draw({ [prop]: null }))];
+        expect(same, prop).toBe(USUAL[`${name}.${prop}`]);
+      }
 
       const other = example.other[prop];
       if (other) {

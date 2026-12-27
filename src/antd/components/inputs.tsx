@@ -14,7 +14,14 @@ import { type ReactNode, useId, useState } from 'react';
 import { cutText } from '../../core/text.js';
 import { useDraft } from '../../kit/useDraft.js';
 import { text } from '../locale/zh/text.js';
-import { type Props, toLabel, toList, toNumber, toPlain } from '../read.js';
+import {
+  type Props,
+  toLabel,
+  toList,
+  toNode,
+  toNumber,
+  toPlain,
+} from '../read.js';
 import { MOST } from '../sizes.js';
 import { useButtonAlign } from './layout.js';
 
@@ -38,15 +45,20 @@ const Field = ({
 );
 
 /** Steps that reach every number that the program names: 0.1 for 3.6. */
-const stepFor = (...numbers: unknown[]): number => {
-  const decimals = numbers.map(
-    (number) => String(toNumber(number) ?? 0).split('.')[1]?.length ?? 0,
-  );
-  return 10 ** -Math.min(Math.max(...decimals), 4);
+const stepFor = (value: unknown, min: number, max: number): number => {
+  const decimals = [toNumber(value) ?? 0, min, max].map((number) => {
+    const { length } = String(number).split('.')[1] ?? '';
+    // With this many it was calculated, as 100 / 3.
+    return length > 4 ? 2 : length;
+  });
+  // Between 0 and 1 there are no whole numbers.
+  return 10 ** -Math.max(...decimals, max - min <= 1 ? 2 : 0);
 };
 
 export const Slider = (props: Props<'Slider'>) => {
-  const { label, value, min, max, step, unit, onChange } = props;
+  const { label, value, step, unit, onChange } = props;
+  const min = toNumber(props.min) ?? 0;
+  const max = toNumber(props.max) ?? 100;
   const id = useId();
   // Only once: the value has fewer decimals at some places of the slider.
   const [ownStep] = useState(() => stepFor(value, min, max));
@@ -57,15 +69,15 @@ export const Slider = (props: Props<'Slider'>) => {
       label={
         <>
           {toLabel(label)}
-          {`${text.colon}${shown ?? ''}`}
+          {`${text.colon}${shown === undefined ? '' : toNode(shown)}`}
           {toLabel(unit)}
         </>
       }
     >
       <AntSlider
         ariaLabelledByForHandle={`${id}label`}
-        min={toNumber(min) ?? 0}
-        max={toNumber(max) ?? 100}
+        min={min}
+        max={max}
         step={toNumber(step) ?? ownStep}
         value={shown}
         onChange={(next) => send(next)}
@@ -122,6 +134,7 @@ export const Select = ({
   onChange,
 }: Props<'Select'>) => {
   const id = useId();
+  const { token } = theme.useToken();
   const [shown, send] = useDraft(value, onChange);
   const choices = toList<Props<'Select'>['options'][number]>(options).map(
     (option) =>
@@ -141,8 +154,10 @@ export const Select = ({
         options={choices}
         // Long answers are read, not guessed from their first words.
         optionRender={({ label }) => <div style={WRAP}>{label}</div>}
-        labelRender={({ label }) => <div style={WRAP}>{label}</div>}
-        style={{ height: 'auto' }}
+        labelRender={({ label, value }) => (
+          <div style={WRAP}>{label ?? value}</div>
+        )}
+        style={{ height: 'auto', minHeight: token.controlHeight }}
       />
     </Field>
   );

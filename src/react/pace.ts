@@ -17,7 +17,7 @@ interface Turn {
 const waiting: Turn[] = [];
 let isBusy = false;
 
-/** Resolves after the next frame, or soon if the page is in the background. */
+/** Resolves after the next frame, or soon if the page went out of sight. */
 const frame = (): Promise<void> =>
   new Promise((resolve) => {
     const timer = setTimeout(resolve, 200);
@@ -33,6 +33,8 @@ const next = async (): Promise<void> => {
   for (let turn = waiting.shift(); turn; turn = waiting.shift()) {
     const start = performance.now();
     turn.draw();
+    // Nobody waits for a page in the background, and its timers are slow.
+    if (document.hidden) continue;
     await frame();
     const took = performance.now() - start;
     if (took > QUICK) {

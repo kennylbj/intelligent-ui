@@ -110,12 +110,13 @@ const settle = async () => {
 const MOST = 20_000;
 
 /** The texts on screen, piece by piece. */
-const texts = (hidden: boolean): string[] => {
+const texts = (hidden: boolean, chosen = true): string[] => {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   const all: string[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement as HTMLElement;
     if (parent.closest('[aria-hidden="true"]')) continue;
+    if (!chosen && parent.closest('.ant-select')) continue;
     if (hidden || parent.checkVisibility()) all.push(node.nodeValue ?? '');
   }
   return all;
@@ -126,6 +127,9 @@ const leaves = (parent: Element): HTMLElement[] =>
     (element) => element.children.length === 0,
   );
 
+/** The number of items behind a choice, in brackets of either width. */
+const COUNT = /\s*[(\uff08]?\s*\d+\s*[)\uff09]?$/;
+
 /** For a choice made of buttons: uses those beside the label. */
 const press = async (label: RegExp, value: string): Promise<string | null> => {
   let row: Element | null | undefined = leaves(box).find((element) =>
@@ -133,7 +137,10 @@ const press = async (label: RegExp, value: string): Promise<string | null> => {
   );
   while (row && !row.querySelector('button')) row = row.parentElement;
   const buttons = [...(row?.querySelectorAll('button') ?? [])];
-  const exact = buttons.find((button) => button.textContent === value);
+  // With or without a count behind it.
+  const exact = buttons.find(
+    (button) => button.textContent?.replace(COUNT, '') === value,
+  );
   if (exact) {
     exact.click();
     await settle();
@@ -155,11 +162,18 @@ const page = {
   read: () => ({
     all: texts(true).join(' ').slice(0, MOST),
     visible: texts(false).join(' ').slice(0, MOST),
-    pieces: texts(false),
+    // Without what the user chose, which is no answer of the program.
+    pieces: texts(false, false),
     rows: [...box.querySelectorAll('tbody tr:not([aria-hidden])')].map(
       (row) => row.textContent ?? '',
     ),
-    current: box.querySelector('.ant-steps-item-active')?.textContent ?? null,
+    tables: [...box.querySelectorAll('tbody, ol, ul')].map(
+      (table) => table.textContent ?? '',
+    ),
+    // Null without steps, and empty when all of them are done.
+    current: box.querySelector('.ant-steps')
+      ? (box.querySelector('.ant-steps-item-active')?.textContent ?? '')
+      : null,
     charts: [...charts.values()],
     tabs: box.querySelectorAll('[role="tabpanel"]').length,
     values: [...inputs.values()].map(({ label, value }) => [label, value]),

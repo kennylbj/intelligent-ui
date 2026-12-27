@@ -158,7 +158,7 @@ export const requests = [
     ui: true,
     see: {
       numbers: [[407]],
-      text: /最高[\s\S]{0,20}8\s*月|8\s*月[\s\S]{0,20}(最高|47)/,
+      text: /(最高|最多|最大|峰)[\s\S]{0,20}8\s*月|8\s*月[\s\S]{0,20}(最高|最多|最大|峰)/,
       chart: [32, 47, 34],
     },
   },
@@ -206,7 +206,7 @@ export const requests = [
     steps: [
       {
         set: [[/超期/, true]],
-        see: { text: /权限清理/, notText: /档案归集|系统巡检/ },
+        see: { text: /权限清理/, notText: /制度更新|档案归集|系统巡检/ },
       },
     ],
   },

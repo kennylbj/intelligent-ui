@@ -12,16 +12,38 @@ const numbersIn = (text) =>
     Number(word.replaceAll(',', '')),
   );
 // Wide enough for a rounded number, and not for a wrong formula.
-const near = (a, b) => Math.abs(a - b) <= Math.max(0.006, Math.abs(b) * 0.0005);
+const near = (a, b) => Math.abs(a - b) <= Math.max(0.006, Math.abs(b) * 0.0001);
 const shows = (text, choices) => {
   const numbers = numbersIn(text);
   return choices.some((choice) => numbers.some((n) => near(n, choice)));
 };
 
-/** Whether the words stand one after the other somewhere, as in a ranking. */
-const isInOrder = (words, text) => {
+/**
+ * Whether the words stand one after the other, as in a ranking: in one of the
+ * tables, or somewhere in the text if no table has them all.
+ */
+const isInOrder = (words, { tables, visible }) => {
   const others = `[^${words.join('')}]*`;
-  return new RegExp(words.join(others)).test(text);
+  const lists = tables.filter((table) =>
+    words.every((word) => table.includes(word)),
+  );
+  const pattern = new RegExp(words.join(others));
+  return (lists.length > 0 ? lists : [visible]).some((text) =>
+    pattern.test(text),
+  );
+};
+
+/**
+ * Whether something is new on screen. A text that only holds other numbers than
+ * before isn't, unless there is more of it: a warning that is always there
+ * may show the rate, but the count of a list is a number by itself.
+ */
+const isFresh = (pattern, now, before) => {
+  const matches = (pieces) => pieces.filter((piece) => pattern.test(piece));
+  const words = (piece) => piece.replace(/[\d.,]/g, '').trim();
+  if (matches(now).length > matches(before).length) return true;
+  const old = new Set(before.map(words));
+  return matches(now).some((piece) => words(piece) && !old.has(words(piece)));
 };
 
 /** What is wrong with the screen, compared with an expectation. */
@@ -46,13 +68,13 @@ const compare = (see, screen, before) => {
   for (const word of see.notRows ?? []) {
     if (listed.includes(word)) faults.push(`the row ${word} is still there`);
   }
-  if (see.order && !isInOrder(see.order, visible)) {
+  if (see.order && !isInOrder(see.order, screen)) {
     faults.push(`not in the order ${see.order}`);
   }
   if (see.fresh) {
-    const old = new Set(before.pieces);
-    const isFresh = (piece) => see.fresh.test(piece) && !old.has(piece);
-    if (!screen.pieces.some(isFresh)) faults.push(`nothing new ${see.fresh}`);
+    if (!isFresh(see.fresh, screen.pieces, before.pieces)) {
+      faults.push(`nothing new ${see.fresh}`);
+    }
   }
   if (see.current && screen.current !== null) {
     if (!screen.current.includes(see.current)) {

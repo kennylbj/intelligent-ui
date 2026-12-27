@@ -21,6 +21,7 @@ import {
   IntelligentUI,
   type IntelligentUIProps,
 } from '../../src/react/index.js';
+import { pace } from '../../src/react/pace.js';
 import { Engine, startQuickJS } from '../../src/sandbox/engine.js';
 
 /** The real sandbox, on this side of the Worker boundary. */
@@ -359,6 +360,37 @@ describe('a component that crashes', () => {
     }
     expect(errors).toEqual(['render <Fragile> broken']);
   });
+
+  // The helper that repairs the component comes last.
+  const start =
+    "export default function App() { return <Stack><Fragile broken={typeof later !== 'function'} /><Text content={typeof later} /></Stack>; }\n";
+  const whole = `${start}function later() { return 1; }`;
+
+  test('in an earlier version only is not reported at the end', async () => {
+    const view = show(start, true);
+    await view.shows('undefined');
+    view.update(whole);
+    await view.shows('wholefunction');
+    await quiet();
+    expect(errors).toEqual([]);
+  });
+
+  test('is not reported while a drawing without it waits', async () => {
+    const view = show(start, true);
+    await view.shows('undefined');
+    // Another UI on the page keeps it busy.
+    pace(() => {
+      const end = performance.now() + 100;
+      while (performance.now() < end);
+    }, 4);
+    view.update(whole, true);
+    await quiet();
+    view.update(whole);
+    await quiet();
+    expect(errors).toEqual([]);
+    await view.shows('wholefunction');
+    expect(errors).toEqual([]);
+  });
 });
 
 test('what is too much is left out from the end', async () => {
@@ -446,6 +478,34 @@ describe('inside the page', () => {
     );
     expect(container.querySelectorAll('span b, button b')).toHaveLength(0);
     expect(container.querySelectorAll('p b')).toHaveLength(1);
+  });
+
+  test('the text of an element is what its components say', async () => {
+    const texts = {
+      '<Text content="a" />': 'a',
+      '<>one <Text content="a" /><Text content={1} /> two</>': 'one a 1 two',
+      '<Card><Button label="go" />now</Card>': 'gonow',
+      '<ul><li>a</li><li><b>b</b> c</li></ul>': 'a\nb c',
+      '<><p>a</p>b<p>c</p></>': 'a\nb\nc',
+      '<Text content={<Text content="a" />} />': 'a',
+      '<Input label="name" value="me" />': 'name me',
+      '<List rows={[{ id: 1, text: 2 }]} />': '',
+    };
+    const { container } = render(
+      <IntelligentUI
+        {...props}
+        source={app(
+          Object.keys(texts)
+            .map((jsx) => `<Text content={${jsx}} /><Text>${jsx}</Text>`)
+            .join(''),
+        )}
+      />,
+    );
+    await waitFor(() => expect(container.querySelector('span')).toBeTruthy());
+    const shown = [...container.querySelectorAll('span')].map(
+      ({ textContent }) => textContent,
+    );
+    expect(shown.filter((_, i) => i % 2 === 0)).toEqual(Object.values(texts));
   });
 
   test('one click runs one action, the innermost', async () => {

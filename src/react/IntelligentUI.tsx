@@ -96,15 +96,19 @@ interface Broken {
 class Crashes {
   private readonly found = new Map<string, Failure>();
   private readonly reported = new Set<string>();
+  /** The newest version is on screen, and not an earlier one. */
+  isDrawn = false;
 
   add(component: string, error: unknown): void {
+    if (!this.isDrawn) return;
     const reason = error instanceof Error ? error.message : String(error);
     const message = visibleText(`<${component}> ${reason}`, 500);
     this.found.set(message, { code: 'render', message });
   }
 
-  /** Forgets what happened to an earlier version. */
-  clear(): void {
+  /** Forgets what happened to an earlier version, or an earlier drawing. */
+  clear(isDrawn: boolean): void {
+    this.isDrawn = isDrawn;
     this.found.clear();
   }
 
@@ -169,7 +173,7 @@ export const IntelligentUI = ({
       onDrawing: (drawing, isNewSource) => {
         pending.current();
         const draw = () => {
-          crashes.clear();
+          crashes.clear(isNewSource || crashes.isDrawn);
           setTree(drawing);
           if (isNewSource) setBroken(null);
         };
@@ -215,6 +219,7 @@ export const IntelligentUI = ({
       const fresh = isNew || !isLonger(source, last.source);
       const at = performance.now();
       loads.current = { by: session, source, code, final: !streaming, at };
+      crashes.clear(false);
       if (fresh) {
         pending.current();
         setTree(null);
@@ -231,7 +236,7 @@ export const IntelligentUI = ({
     }
     const timer = setTimeout(load, wait);
     return () => clearTimeout(timer);
-  }, [source, streaming, session]);
+  }, [source, streaming, session, crashes]);
 
   // What went wrong with an earlier version says nothing about this one.
   const isBroken =

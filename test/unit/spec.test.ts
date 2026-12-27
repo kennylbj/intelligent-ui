@@ -44,10 +44,10 @@ test('elements are allowed in rows only', () => {
     },
   });
   expect(Object.fromEntries(kinds)).toEqual({
-    label: 'data',
+    label: 'text',
     rows: 'rows',
     options: 'data',
-    value: 'data',
+    value: 'text',
     onChange: 'change',
     onClick: 'action',
   });

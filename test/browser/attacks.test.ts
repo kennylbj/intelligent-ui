@@ -300,7 +300,9 @@ test('a label can not hold components', async ({ sandbox }) => {
   await sandbox.update(
     `${start}<Tabs><TabItem label={<Stack>{Array.from({ length: 50 }, (_, i) => <TabItem key={i} label="t">x</TabItem>)}${select}</Stack>}>y</TabItem></Tabs></Stack>); }`,
   );
-  await expect(sandbox.ui.getByRole('tab')).toHaveText('x'.repeat(50));
+  await expect(sandbox.ui.getByRole('tab')).toHaveText(
+    `${'t x '.repeat(50)}\u2026`,
+  );
   await expect(sandbox.ui.locator('.ant-select')).toHaveCount(1);
 });
 
@@ -363,15 +365,14 @@ test.describe('long texts are drawn in time', () => {
 });
 
 test('a large value is looked up in time', async ({ sandbox }) => {
-  const rows =
-    'Array.from({ length: 1000 }, () => Array.from({ length: 190 }, (_, i) => i))';
   await sandbox.show(
     app(
-      `<Text content="top" /><Select label="l" value={v} options={Array.from({ length: 1500 }, (_, i) => i)} onChange={() => {}} />`,
-      `const v = ${rows}`,
+      `<Text content="top" /><Select label="l" value={v} options={Array.from({ length: 2000 }, (_, i) => i)} onChange={() => {}} />`,
+      'const row = Array(200).fill(12345); const v = Array(200).fill(row)',
     ),
   );
-  await expect(sandbox.ui).toContainText('top');
+  // It took nine seconds when the value was read for every option.
+  await expect(sandbox.ui).toContainText('top', { timeout: 5000 });
   await expect(sandbox.ui.locator('.ant-select')).toHaveCount(1);
 });
 

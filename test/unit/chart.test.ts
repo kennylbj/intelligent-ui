@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   type ChartData,
   type ChartTheme,
+  chartOption,
   legendOf,
   readChart,
   wrap,
@@ -67,6 +68,19 @@ test('a pie keeps the order of its data, and so its colours', () => {
     before?.map(({ color }) => color),
   );
   expect(new Set(before?.map(({ color }) => color)).size).toBe(3);
+
+  // The slices are drawn in the order of the legend, with its colours.
+  const pie = read('pie', [60, 30, 10]);
+  const option = chartOption(pie, LOOK, 100, measure) as {
+    color: string[];
+    series: [{ data: { name: string }[] }];
+  };
+  expect(option.series[0].data.map(({ name }) => name)).toEqual([
+    'n0',
+    'n1',
+    'n2',
+  ]);
+  expect(option.color.slice(0, 3)).toEqual(after?.map(({ color }) => color));
 });
 
 test('a pie adds up its smallest slices', () => {

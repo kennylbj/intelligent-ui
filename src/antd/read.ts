@@ -42,14 +42,15 @@ export const toPlain = (value: unknown): string => {
 };
 
 /**
- * A key figure. Numbers are rounded to two decimals, and a tiny one to two
- * digits, so that it doesn't look like zero.
+ * A key figure. Numbers are rounded to two decimals, and small ones to two
+ * digits: a rate of 0.0125 isn't 0.01.
  */
 export const toFigure = (value: unknown): string => {
   if (typeof value !== 'number') {
     const written = toPlain(toLabel(value)) || '\u2014';
-    // Programs write `total.toFixed(2)`. A year has no decimals.
-    return /^-?\d+\.\d+$/.test(written)
+    // Programs write `total.toFixed(2)`. A year has no decimals, but a month.
+    const isMonth = /^(19|20)\d\d\.(0?[1-9]|1[0-2])$/.test(written);
+    return /^-?\d+\.\d+$/.test(written) && !isMonth
       ? written.replace(/\B(?=(\d{3})+\.)/g, ',')
       : written;
   }
@@ -59,7 +60,7 @@ export const toFigure = (value: unknown): string => {
   if (Number.isInteger(number)) return number.toLocaleString('en-US');
   return number.toLocaleString(
     'en-US',
-    Math.abs(number) < 0.01
+    Math.abs(number) < 0.1
       ? { maximumSignificantDigits: 2 }
       : { minimumFractionDigits: 2, maximumFractionDigits: 2 },
   );

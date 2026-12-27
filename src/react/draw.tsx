@@ -37,6 +37,8 @@ const TAGS = new Set(
   ),
 );
 const EMPTY = new Set(['br', 'hr']);
+/** Those that stand in a line. The others have lines of their own. */
+const INLINE = new Set('span strong b em i u s small sub sup code'.split(' '));
 const WRAPPED = { whiteSpace: 'pre-wrap' } as const;
 
 interface Known {
@@ -133,12 +135,48 @@ const TooMuch = ({
 };
 
 /** The text of nodes, for places that take nothing else. */
-const textOf = (nodes: readonly Node[]): string => {
-  const read = (node: Node): string => {
-    if (typeof node === 'string') return node;
-    return node.t === 'br' ? '\n' : (node.c ?? []).map(read).join('');
+const textOf = (nodes: readonly Node[], spec: KitSpec): string => {
+  const pieces: string[] = [];
+  const add = (piece: string) => {
+    if (piece) pieces.push(piece);
   };
-  return cutText(nodes.map(read).join(''));
+  /** Keeps what follows apart from the text so far. */
+  const part = (by: ' ' | '\n') => {
+    const last = pieces.at(-1)?.at(-1) ?? '\n';
+    if (by === ' ' ? /\S/.test(last) : last !== '\n') add(by);
+  };
+  const readValue = (value: Value | undefined): void => {
+    if (typeof value === 'string' || typeof value === 'number') {
+      part(' ');
+      add(String(value));
+    } else if (Array.isArray(value)) {
+      value.forEach(readValue);
+    } else if (value && typeof value === 'object' && '$el' in value) {
+      read(value.$el as unknown as Element);
+    }
+  };
+  const read = (node: Node): void => {
+    if (typeof node === 'string') {
+      add(node);
+      return;
+    }
+    const { t: type, p: props = {}, c: children = [] } = node;
+    const isBlock = TAGS.has(type) && type !== 'br' && !INLINE.has(type);
+    if (type === 'br') add('\n');
+    if (isBlock) part('\n');
+    const kinds = [...(lookUp(spec, type)?.kinds ?? [])];
+    // What a table or a chart shows can't be told in a line.
+    if (!kinds.some(([, kind]) => kind === 'rows')) {
+      for (const [name, kind] of kinds) {
+        if (kind === 'text') readValue(props[name]);
+      }
+    }
+    if (kinds.length > 0 && children.length > 0) part(' ');
+    children.forEach(read);
+    if (isBlock) part('\n');
+  };
+  nodes.forEach(read);
+  return cutText(pieces.join('').replace(/\n$/, ''));
 };
 
 /** Data for a component. Nothing in it can run. */
@@ -176,12 +214,14 @@ const readProp = (
     typeof value === 'object' && value !== null && !Array.isArray(value)
       ? value.$fn
       : undefined;
-  if (kind === 'data' || kind === 'rows') {
+  if (kind === 'text' || kind === 'data' || kind === 'rows') {
     if (handler !== undefined) return undefined;
     // An element is only drawn where a component expects one. Each place that
     // draws elements multiplies what a short program can put on the page.
     return readData(value, name, (element, key) =>
-      kind === 'rows' ? drawNode(element, key, pass) : textOf([element]),
+      kind === 'rows'
+        ? drawNode(element, key, pass)
+        : textOf([element], pass.kit.spec),
     );
   }
   if (typeof handler !== 'string') return undefined;
@@ -224,13 +264,15 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   if (!known) return createElement(Fragment, { key }, ...drawChildren());
 
   // Some programs write a text between the tags that belongs into a prop.
-  const text = known.nests ? '' : textOf(nodes);
+  const text = known.nests ? '' : textOf(nodes, kit.spec);
   // A component shows no more than one text of each prop. The kit knows better
   // what becomes of the data of some.
   const sizeOf = kit.sizes[type];
   const letters = Object.values(props)
     .filter((prop) => !sizeOf || typeof prop === 'string')
-    .map((prop) => lettersIn(prop, (el) => textOf([el as Element]).length))
+    .map((prop) =>
+      lettersIn(prop, (el) => textOf([el as Element], kit.spec).length),
+    )
     .reduce((sum, some) => sum + Math.min(some, LIMITS.text), text.length);
   const size = sizeOf?.(props) ?? LIMITS.defaultSize;
   const end = take(size + letters / LIMITS.sizedText, type);

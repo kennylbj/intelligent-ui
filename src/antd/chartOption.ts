@@ -320,9 +320,12 @@ export const chartOption = (
             lineStyle: { width: 2 },
             itemStyle: { borderColor: theme.surface, borderWidth: 2 },
             labelLayout: { hideOverlap: true },
-            // The last value stands for the line; the rest is in the tooltip.
+            // The last value stands for a short line; the rest is in the
+            // tooltip. It ends at its point, which is close to the edge.
             data: values.map((value, i) =>
-              i === values.length - 1 ? { value, label: valueLabel } : value,
+              i === values.length - 1
+                ? { value, label: { ...valueLabel, align: 'right' as const } }
+                : value,
             ),
           }
         : {

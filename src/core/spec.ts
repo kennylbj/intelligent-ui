@@ -51,10 +51,19 @@ const BIND = 'bind:';
 const bare = (type: string): string => type.replace(/\?$/, '');
 
 /**
- * How the renderer treats each prop of a component. `data` holds no elements:
- * one that a program puts there becomes its text. `rows` may hold some.
+ * How the renderer treats each prop of a component. `text` and `data` hold no
+ * elements: one that a program puts there becomes its text, which is made of
+ * its own `text` props. `rows` may hold some.
  */
-export type PropKind = 'data' | 'rows' | 'action' | 'change';
+export type PropKind = 'text' | 'data' | 'rows' | 'action' | 'change';
+
+const KINDS: Readonly<Record<string, PropKind | null | undefined>> = {
+  children: null,
+  action: 'action',
+  'object[]': 'rows',
+  string: 'text',
+  'number|string': 'text',
+};
 
 /** The props a component may receive. Everything else is dropped. */
 export const propKinds = (
@@ -65,9 +74,7 @@ export const propKinds = (
     ...spec.accepts,
     ...spec.props,
   })) {
-    const kind = { children: null, action: 'action', 'object[]': 'rows' }[
-      bare(type)
-    ] as PropKind | null | undefined;
+    const kind = KINDS[bare(type).replace(BIND, '')];
     if (kind === null) continue;
     kinds.set(name, kind ?? 'data');
     if (type.startsWith(BIND)) kinds.set('onChange', 'change');

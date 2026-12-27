@@ -187,6 +187,30 @@ export default function App() {
 }
 \`\`\``,
   ],
+  [
+    'v3',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const names=['退还电脑','移交文件','注销账号','结清借款','办理签字'];const [d,setD]=useState([]);
+return (<Stack><Table columns={[{key:'i',title:'序号'},{key:'c',title:'事项'}]} rows={names.map((n,i)=>({i:i+1,c:<Checkbox label={n} value={d.includes(n)} onChange={v=>setD(v?[...d,n]:d.filter(x=>x!==n))} />}))} /><Stat label="已完成" value={d.length} unit="项" /></Stack>);
+}
+\`\`\`
+`,
+  ],
+  [
+    'v1',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const rows=[['采购合同A','办公室',120],['信贷系统维护','信贷处',85],['机房改造','科技处',260],['押运服务','保卫处',64],['征信查询服务','信贷处',42],['网络设备','科技处',98]].map(([n,d,m])=>({n,d,m}));const [f,setF]=useState('全部');
+return (<Stack><Stack row>{['全部','办公室','信贷处','科技处','保卫处'].map(d=><Button key={d} label={d+'（'+rows.filter(r=>d==='全部'||r.d===d).length+'）'} primary={f===d} onClick={()=>setF(d)} />)}</Stack><Table columns={[{key:'n',title:'合同'},{key:'d',title:'部门'},{key:'m',title:'金额（万元）'}]} rows={rows.filter(r=>f==='全部'||r.d===f)} /></Stack>);
+}
+\`\`\`
+`,
+  ],
 ];
 
 export const wrong = [
@@ -385,5 +409,74 @@ export default function App() {
 \`\`\``,
     'a series is called plan',
     'names of fields on screen',
+  ],
+  [
+    'v6',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const [a,setA]=useState('');
+return (<Stack><Text content="关于客户尽职调查，哪一项符合规定？" /><Select label="答案" value={a} onChange={setA} options={[{value:'A',label:'A. 对新客户核实身份'},{value:'B',label:'B. 无需核实'}]} /></Stack>);
+}
+\`\`\`
+`,
+    'nothing new',
+    'a quiz whose only answer is the choice itself',
+  ],
+  [
+    'h3',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const [a,setA]=useState(50),[b,setB]=useState(30),[c,setC]=useState(20);const s=[['甲',88,76,90],['乙',92,81,78],['丙',80,90,85]].map(([n,x,y,z])=>({n,x,y,z,t:((x*a+y*b+z*c)/(a+b+c)).toFixed(1)}));
+return (<Stack><Slider label="技术权重" min={0} max={100} value={a} onChange={setA} /><Slider label="商务权重" min={0} max={100} value={b} onChange={setB} /><Slider label="价格权重" min={0} max={100} value={c} onChange={setC} /><Table columns={[{key:'n',title:'供应商'},{key:'x',title:'技术'},{key:'y',title:'商务'},{key:'z',title:'价格'}]} rows={s} /><Table columns={[{key:'n',title:'供应商'},{key:'t',title:'总分'}]} rows={s} /></Stack>);
+}
+\`\`\`
+`,
+    'not in the order',
+    'a ranking in two tables that is never sorted',
+  ],
+  [
+    'd8',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const d=[32,28,30,27,29,36,45,47,38,31,30,34].map((v,i)=>({m:(i+1)+'月',v}));
+return (<Stack><Chart type="bar" data={d} x="m" y={['v']} unit="万度" /><Stat label="全年合计" value={407} unit="万度" /><Stat label="最高月份" value="7月" /><Table columns={[{key:'m',title:'月份'},{key:'v',title:'用电量'}]} rows={d} /></Stack>);
+}
+\`\`\`
+`,
+    'no /',
+    'the wrong month as the highest',
+  ],
+  [
+    'c9',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+const [n,setN]=useState(12);const [t,setT]=useState(1500);
+return (<Stack><NumberInput label="不良贷款余额" value={n} onChange={setN} unit="亿元" /><NumberInput label="各项贷款余额" value={t} onChange={setT} unit="亿元" /><Stat label="不良贷款率" value={n/t*100} unit="%" /><Note tone="error" text={'不良率 '+(n/t*100).toFixed(2)+'%，已超过 1.5%，请预警！'} /></Stack>);
+}
+\`\`\`
+`,
+    'nothing new',
+    'a warning that shows the rate at all times',
+  ],
+  [
+    'd5',
+    `说明。
+
+\`\`\`ui
+export default function App() {
+return <Steps current={6} items={['需求申报','预算审核','招标','评标','合同签订','验收'].map(title=>({title}))} />;
+}
+\`\`\`
+`,
+    'stands at',
+    'steps that are all done',
   ],
 ];

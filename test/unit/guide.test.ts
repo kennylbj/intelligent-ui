@@ -53,7 +53,7 @@ test('optional children are children', () => {
 
 test('the renderer knows which props to pass on and which are clicks', () => {
   expect(Object.fromEntries(propKinds(spec.Slider))).toEqual({
-    label: 'data',
+    label: 'text',
     value: 'data',
     tone: 'data',
     min: 'data',

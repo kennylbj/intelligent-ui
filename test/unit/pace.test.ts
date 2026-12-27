@@ -19,6 +19,7 @@ beforeEach(async () => {
   const now = performance.now.bind(performance);
   const start = now();
   vi.spyOn(performance, 'now').mockImplementation(() => now() - start + busy);
+  vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('requestAnimationFrame', (done: () => void) =>
     setTimeout(done, 10),
   );
@@ -58,7 +59,15 @@ test('one that is cancelled does not take a turn', async () => {
   expect(events.map((event) => event[0])).toEqual(['a', 'c']);
 });
 
-test('goes on when the page is in the background, without frames', async () => {
+// Its timers come once a second, or once a minute.
+test('does not wait for anything while the page is in the background', () => {
+  vi.stubGlobal('document', { hidden: true });
+  pace(drawing('a', 100), 4);
+  pace(drawing('b', 5), 4);
+  expect(events).toEqual(['a at 0', 'b at 100']);
+});
+
+test('goes on when there are no more frames', async () => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   pace(drawing('a', 5), 1);
   pace(drawing('b', 5), 1);
