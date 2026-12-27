@@ -2,12 +2,15 @@
  * What crosses the Worker boundary. Plain JSON only. Raise the number when a
  * message changes shape: a page can load an older Worker file from its cache.
  */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type Value =
   null | string | number | boolean | Value[] | { [key: string]: Value };
 
-/** A function inside the sandbox, named by the place it was given to. */
+/**
+ * A function inside the sandbox, named by the place it was given to. Only a
+ * prop as a whole can be one, never something inside its data.
+ */
 export interface HandlerRef {
   $fn: string;
 }
@@ -22,7 +25,7 @@ export interface Element {
   t: string;
   /** Unique among the siblings, and stable while the element stays in place. */
   k: string;
-  /** Props: `Value`s that may hold `HandlerRef`s and `ElementRef`s. */
+  /** Props: a `HandlerRef`, or data that may hold `ElementRef`s. */
   p?: { [key: string]: Value };
   c?: Node[];
 }
@@ -54,13 +57,13 @@ export interface LoadMessage {
   source: string;
   /** Component names the program may use. */
   names: string[];
-  /** State saved by an earlier Worker. */
+  /** State saved by an earlier Worker, or null to go on in this one. */
   state: string | null;
   /**
-   * True to go on with `state` as it is. False when the source has changed:
-   * then only values the user has set are kept.
+   * The source is another program, and not a longer version of the one before.
+   * It starts without any state.
    */
-  resume: boolean;
+  fresh: boolean;
 }
 
 export interface CallMessage {
@@ -76,6 +79,8 @@ export interface Drawing {
   tree: Node;
   /** What the program needs to go on in another Worker. */
   state: string | null;
+  /** The state leaves out something that the user may have changed. */
+  lossy: boolean;
   /** Texts the program passed to `ask`. */
   asks: string[];
 }

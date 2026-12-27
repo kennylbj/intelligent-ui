@@ -1,0 +1,328 @@
+// @vitest-environment jsdom
+import guest from 'virtual:guest';
+import variant from '@jitl/quickjs-singlefile-mjs-release-sync';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { StrictMode, Suspense } from 'react';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import {
+  type FromWorker,
+  PROTOCOL,
+  type ToWorker,
+} from '../../src/core/protocol.js';
+import { defineKit, defineSpec, useDraft } from '../../src/kit/index.js';
+import {
+  IntelligentUI,
+  type IntelligentUIProps,
+} from '../../src/react/index.js';
+import { Engine, startQuickJS } from '../../src/sandbox/engine.js';
+
+/** The real sandbox, on this side of the Worker boundary. */
+class InPage {
+  static all: InPage[] = [];
+  onmessage: ((event: { data: FromWorker }) => void) | null = null;
+  onerror: unknown = null;
+  ended = false;
+  readonly got: ToWorker[] = [];
+  private engine: Engine | undefined;
+
+  constructor() {
+    InPage.all.push(this);
+    void startQuickJS(variant).then((quickjs) => {
+      this.engine = new Engine(quickjs, guest);
+      this.send({ type: 'ready', protocol: PROTOCOL });
+    });
+  }
+  private send(data: FromWorker) {
+    if (!this.ended) this.onmessage?.({ data });
+  }
+  postMessage(message: ToWorker) {
+    this.got.push(message);
+    setTimeout(() => {
+      if (this.ended || !this.engine) return;
+      const result =
+        message.type === 'load'
+          ? this.engine.load(message)
+          : this.engine.call(message);
+      this.send({ id: message.id, ...result });
+    });
+  }
+  terminate() {
+    this.ended = true;
+  }
+}
+
+const kit = defineKit(
+  defineSpec({
+    Stack: { about: '', props: { children: 'children' } },
+    Text: { about: '', props: { content: 'string' } },
+    Button: { about: '', props: { label: 'string', onClick: 'action' } },
+    Input: { about: '', props: { label: 'string', value: 'bind:string' } },
+    Fragile: { about: '', props: { broken: 'boolean?' } },
+  }),
+  {
+    Stack: ({ children }) => <div>{children}</div>,
+    Text: ({ content }) => <span>{content}</span>,
+    Button: ({ label, onClick }) => (
+      <button type="button" onClick={onClick}>
+        {label}
+      </button>
+    ),
+    Input: ({ label, value, onChange }) => {
+      const [draft, send] = useDraft(value, onChange);
+      return (
+        <input
+          aria-label={label}
+          value={draft}
+          onChange={(event) => send(event.target.value)}
+        />
+      );
+    },
+    Fragile: ({ broken }) => {
+      if (broken) throw new Error('broken');
+      return <i>whole</i>;
+    },
+  },
+);
+
+let errors: string[];
+let asks: string[];
+let props: Omit<IntelligentUIProps, 'source'>;
+
+beforeEach(() => {
+  InPage.all = [];
+  errors = [];
+  asks = [];
+  props = {
+    kit,
+    createWorker: () => new InPage() as unknown as Worker,
+    onError: ({ code, message }) => errors.push(`${code} ${message}`),
+    onAsk: (text) => asks.push(text),
+    placeholder: 'loading',
+    fallback: 'failed',
+  };
+});
+afterEach(cleanup);
+
+/** Shows a source, and returns a way to show the next one in its place. */
+const show = (source: string, streaming = false) => {
+  const ui = (now: string, growing: boolean) => (
+    <IntelligentUI {...props} source={now} streaming={growing} />
+  );
+  const view = render(ui(source, streaming));
+  const box = view.container;
+  const seen = new Set<string>();
+  new MutationObserver(() => seen.add(box.textContent ?? '')).observe(box, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  return {
+    ...view,
+    /** Every text that was on screen since. */
+    seen,
+    update: (next: string, growing = false) => {
+      seen.clear();
+      view.rerender(ui(next, growing));
+    },
+    shows: (text: string) =>
+      waitFor(() => expect(box.textContent).toBe(text), { timeout: 3000 }),
+  };
+};
+
+const quiet = () => act(() => new Promise((done) => setTimeout(done, 150)));
+
+const app = (jsx: string, before = '') =>
+  `export default function App() { ${before}; return (<Stack>${jsx}</Stack>); }`;
+
+const counter = app(
+  `<Text content={'n' + n} /><Button label="add" onClick={() => { setN(n + 1); ask('q' + n); }} />`,
+  'const [n, setN] = useState(0)',
+);
+
+describe('a reply that has just finished', () => {
+  // The last piece of a stream can be a program that doesn't run on its own.
+  test.each([
+    [
+      'when the program ends with its export',
+      `const App = () => (<Stack><Text content="main" /></Stack>);\n\nexport default App;\n`,
+      ' App;\n',
+    ],
+    [
+      'when a helper comes last',
+      `export default function App() { return (<Stack><Text content={mark('main')} /></Stack>); }\nfunction mark(x) { return x; }\n`,
+      '{ return x',
+    ],
+  ])('never flashes the fallback %s', async (_, source, cut) => {
+    const view = show(source.slice(0, source.indexOf('</Stack>')), true);
+    await quiet();
+    view.update(source.slice(0, source.lastIndexOf(cut)), true);
+    await quiet();
+    view.update(source);
+    await view.shows('main');
+    expect([...view.seen].filter((text) => /failed/.test(text))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test('keeps the field that the user is in', async () => {
+    const source = app(
+      `{['a', 'b'].map((k) => <Input key={k} label={k} value={v[k] ?? ''} onChange={(x) => setV({ ...v, [k]: x })} />)}<Text content={'v=' + v.a} />`,
+      'const [v, setV] = useState({ a: "" })',
+    );
+    const view = show(source.slice(0, source.indexOf('<Text')), true);
+    const input = await screen.findByLabelText<HTMLInputElement>('a');
+    input.focus();
+    fireEvent.change(input, { target: { value: 'typed' } });
+    await quiet();
+    view.update(source);
+    await view.shows('v=typed');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('typed');
+  });
+
+  test('shows the placeholder instead of an empty layout', async () => {
+    const source = app('{null}<Text content="one" /><Text content="two" />');
+    const view = show(source.slice(0, source.indexOf('<Text')), true);
+    await quiet();
+    expect(InPage.all[0]?.got).toHaveLength(1);
+    expect(view.container.textContent).toBe('loading');
+    view.update(source.slice(0, source.indexOf('<Text content="two"')), true);
+    await view.shows('one');
+  });
+});
+
+describe('another source in the same place', () => {
+  test('starts anew when it is another program', async () => {
+    const view = show(counter);
+    fireEvent.click(await screen.findByText('add'));
+    await view.shows('n1add');
+    view.update(
+      app('<Text content={v.join()} />', 'const [v] = useState([1, 2])'),
+    );
+    await view.shows('1,2');
+    expect(errors).toEqual([]);
+  });
+
+  test('works after a source that could not be drawn', async () => {
+    const view = show('nonsense');
+    await view.shows('failed');
+    expect(errors).toHaveLength(1);
+    view.update(counter);
+    await view.shows('n0add');
+    expect(errors).toHaveLength(1);
+  });
+
+  test('works after a Worker that could not start', async () => {
+    const { createWorker } = props;
+    props.createWorker = () => {
+      throw new Error('offline');
+    };
+    const view = show(app('<Text content="one" />'));
+    await view.shows('failed');
+    expect(errors).toEqual(['sandbox offline']);
+    props.createWorker = createWorker;
+    view.update(counter);
+    await view.shows('n0add');
+  });
+});
+
+describe('a component that crashes', () => {
+  const fragile = app(
+    `<Fragile broken={n === 1} /><Text content={'n' + n} /><Button label="add" onClick={() => setN(n + 1)} />`,
+    'const [n, setN] = useState(0)',
+  );
+
+  test('is left out, and drawn again when it works', async () => {
+    const view = show(fragile);
+    await view.shows('wholen0add');
+    fireEvent.click(screen.getByText('add'));
+    await view.shows('n1add');
+    fireEvent.click(screen.getByText('add'));
+    await view.shows('wholen2add');
+    expect(errors).toEqual(['render <Fragile> broken']);
+  });
+
+  test('is reported once, and not before the reply is finished', async () => {
+    const source = app(
+      `<Fragile broken />${'<Text content="x" />'.repeat(5)}<Button label="add" onClick={() => setN(n + 1)} />`,
+      'const [n, setN] = useState(0)',
+    );
+    const view = show(source.slice(0, 140), true);
+    for (let end = 180; end < source.length; end += 40) {
+      view.update(source.slice(0, end), true);
+      await quiet();
+    }
+    expect(errors).toEqual([]);
+    view.update(source);
+    await view.shows('xxxxxadd');
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(screen.getByText('add'));
+      await quiet();
+    }
+    expect(errors).toEqual(['render <Fragile> broken']);
+  });
+});
+
+describe('inside the page', () => {
+  test('works in StrictMode', async () => {
+    render(<IntelligentUI {...props} source={counter} />, {
+      wrapper: StrictMode,
+    });
+    fireEvent.click(await screen.findByText('add'));
+    await screen.findByText('n1');
+    expect(asks).toEqual(['q0']);
+    expect(errors).toEqual([]);
+    expect(InPage.all.filter((worker) => !worker.ended)).toHaveLength(1);
+  });
+
+  test('starts anew with another kit', async () => {
+    const view = show(counter);
+    fireEvent.click(await screen.findByText('add'));
+    await view.shows('n1add');
+    props.kit = { ...kit };
+    view.update(counter);
+    await view.shows('n0add');
+    expect(InPage.all.map((worker) => worker.ended)).toEqual([true, false]);
+  });
+
+  test('ends its Worker when it leaves', async () => {
+    const view = show(counter);
+    fireEvent.click(await screen.findByText('add'));
+    view.unmount();
+    await quiet();
+    expect(InPage.all.map((worker) => worker.ended)).toEqual([true]);
+    expect(asks).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  // Data with a `then` looks like a promise to React, which would wait for it
+  // and hide everything up to the next `Suspense`.
+  test('data can not suspend, crash or call anything', async () => {
+    const jsx = [
+      '{ then: () => {} }',
+      '{ then: () => ask("x"), toJSON: () => ask("x") }',
+      '{ $el: "x", d: { $el: null } }',
+      '{ $el: { t: "Text", k: "0", c: 5 } }',
+      '{ $fn: "0@onClick" }',
+      '[{ $$typeof: Symbol.for("react.element"), type: "script" }]',
+    ].map((value) => `<Text content={${value}} />`);
+    render(
+      <Suspense fallback="the page is gone">
+        <p>page</p>
+        <IntelligentUI {...props} source={app(`${jsx.join('')}<b>end</b>`)} />
+      </Suspense>,
+    );
+    await screen.findByText('end');
+    await quiet();
+    expect(screen.getByText('page')).toBeTruthy();
+    expect(screen.queryByText('the page is gone')).toBeNull();
+    expect(InPage.all[0]?.got.map(({ type }) => type)).toEqual(['load']);
+    expect(asks).toEqual([]);
+  });
+});

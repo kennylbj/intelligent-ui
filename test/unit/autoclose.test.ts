@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { autoclose } from '../../src/core/autoclose.js';
+import { LIMITS } from '../../src/core/limits.js';
 import { compile } from '../../src/sandbox/compile.js';
 
 const replies = readdirSync('fixtures/replies').map(
@@ -150,6 +151,13 @@ describe('unfinished code', () => {
     expect(autoclose(source)).toBe(expected);
   });
 
+  test('a function with a type parameter', () => {
+    const helper = 'const first = <T extends object>(list: T[]) => list[0];';
+    expect(autoclose(`${helper} ${inApp('<Text /><B')}`)).toBe(
+      `${helper} ${inApp('<Text /></Stack>)}')}`,
+    );
+  });
+
   test('odd code never throws', () => {
     for (const source of [
       '',
@@ -167,5 +175,31 @@ describe('unfinished code', () => {
     ]) {
       expect(() => autoclose(source)).not.toThrow();
     }
+  });
+
+  // It runs on the page's thread, over whatever a model writes.
+  test.each([
+    ['open elements', '<A>'],
+    ['finished elements', '<A/>'],
+    ['open brackets', '('],
+    ['open expressions', '<A>{'],
+    ['words', 'return '],
+    ['one long word', 'x'],
+    ['choices', 'a?'],
+    ['templates', '`${'],
+    ['type parameters', '<T extends '],
+    ['unfinished strings', "'\\"],
+    ['slashes', '=/['],
+  ])('takes no time for many %s', (_, part) => {
+    const source = `const App = () => <S><A/>${part.repeat(
+      (LIMITS.source - 100) / part.length,
+    )}`;
+    const start = performance.now();
+    autoclose(source);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  test('code that is too long is not looked at', () => {
+    expect(autoclose(`${inApp('<Text />')}${' '.repeat(40_000)}`)).toBeNull();
   });
 });

@@ -22,9 +22,31 @@ export class Program {
     if (source) this.load(source);
   }
 
-  load(source: string, state: string | null = null, resume = false): this {
-    this.result = this.engine.load({ source, names: NAMES, state, resume });
+  /** Starts a program, or goes on with a longer version of it. */
+  load(source: string, state: string | null = null): this {
+    this.result = this.engine.load({
+      source,
+      names: NAMES,
+      state,
+      fresh: false,
+    });
     return this;
+  }
+
+  /** Starts another program in the place of this one. */
+  replace(source: string): this {
+    this.result = this.engine.load({
+      source,
+      names: NAMES,
+      state: null,
+      fresh: true,
+    });
+    return this;
+  }
+
+  /** The same UI, suspended and brought back in another sandbox. */
+  moved(source: string): Program {
+    return new Program().load(source, this.state);
   }
 
   call(handler: string, ...args: Value[]): this {

@@ -4,6 +4,10 @@ export const LIMITS = {
   source: 32 * 1024,
   /** Elements and texts in one drawing. */
   nodes: 5000,
+  /** Components in one drawing. They cost the page far more than texts. */
+  components: 1000,
+  /** Characters of one text. The rest is cut off. */
+  text: 20_000,
   /** Items of one list. The rest is cut off. */
   items: 2000,
   /** Nesting of elements. */

@@ -23,6 +23,7 @@ const TAGS = new Set(
   ),
 );
 const EMPTY = new Set(['br', 'hr']);
+const WRAPPED = { whiteSpace: 'pre-wrap' } as const;
 
 const kindsOfKit = new WeakMap<
   KitSpec,
@@ -71,7 +72,7 @@ const toValue = (value: unknown, depth = 0): Value | undefined => {
 };
 
 /** One broken component is left out; the rest of the UI stays. */
-class Boundary extends Component<
+export class Boundary extends Component<
   { name: string; onCrash: Target['onCrash']; children: ReactNode },
   { crashed: boolean; children: ReactNode }
 > {
@@ -98,34 +99,48 @@ class Boundary extends Component<
   }
 }
 
-const readValue = (
-  value: Value,
-  kind: PropKind,
-  key: string,
-  target: Target,
-): unknown => {
+/** Data for a component. Elements in it are drawn; nothing in it can run. */
+const readData = (value: Value, key: string, target: Target): unknown => {
   if (typeof value !== 'object' || value === null) return value;
   if (Array.isArray(value)) {
-    return value.map((item, i) => readValue(item, kind, String(i), target));
+    return value.map((item, i) => readData(item, String(i), target));
   }
-  const { $fn: handler, $el: element } = value;
-  if (typeof handler === 'string') {
-    return (...args: unknown[]) =>
-      target.call(
-        handler,
-        args.map((arg) => toValue(arg) ?? null),
-        kind === 'action',
-      );
-  }
-  if (typeof element === 'object') {
-    return drawNode(element as unknown as Element, key, target);
+  if ('$el' in value) {
+    return drawNode(value.$el as unknown as Element, key, target);
   }
   return Object.fromEntries(
     Object.entries(value).map(([name, item]) => [
       name,
-      readValue(item, kind, name, target),
+      readData(item, name, target),
     ]),
   );
+};
+
+/**
+ * A function reaches a component only as a prop that is meant for one. Inside
+ * data it could be anything, down to the `then` of a promise that React would
+ * wait for.
+ */
+const readProp = (
+  value: Value,
+  kind: PropKind,
+  name: string,
+  target: Target,
+): unknown => {
+  const handler =
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? value.$fn
+      : undefined;
+  if (kind === 'data') {
+    return handler === undefined ? readData(value, name, target) : undefined;
+  }
+  if (typeof handler !== 'string') return undefined;
+  return (...args: unknown[]) =>
+    target.call(
+      handler,
+      args.map((arg) => toValue(arg) ?? null),
+      kind === 'action',
+    );
 };
 
 /** Turns a drawing into React elements, from known components only. */
@@ -140,9 +155,9 @@ export const drawNode = (
     drawNode(child, typeof child === 'string' ? '' : child.k, target),
   );
   if (TAGS.has(type)) {
-    return EMPTY.has(type)
-      ? createElement(type, { key })
-      : createElement(type, { key }, ...children);
+    if (EMPTY.has(type)) return createElement(type, { key });
+    const style = type === 'pre' ? WRAPPED : undefined;
+    return createElement(type, { key, style }, ...children);
   }
 
   const { kit, onCrash } = target;
@@ -152,7 +167,8 @@ export const drawNode = (
   const known: Record<string, unknown> = {};
   for (const [name, kind] of kinds) {
     if (Object.hasOwn(props, name)) {
-      known[name] = readValue(props[name] as Value, kind, name, target);
+      const value = readProp(props[name] as Value, kind, name, target);
+      if (value !== undefined) known[name] = value;
     }
   }
   return (
@@ -165,3 +181,9 @@ export const drawNode = (
     </Boundary>
   );
 };
+
+/** Nothing to see yet, such as a layout whose content hasn't arrived. */
+export const isBlank = (node: Node): boolean =>
+  typeof node === 'string'
+    ? node.trim() === ''
+    : Object.keys(node.p ?? {}).length === 0 && (node.c ?? []).every(isBlank);

@@ -7,7 +7,9 @@
  * and the finished source is never touched.
  */
 
-type Frame =
+import { LIMITS } from './limits.js';
+
+type Open =
   /** `(`, `[` or `{` in code. `ternaries` counts `?` without their `:`. */
   | { kind: 'group'; open: string; ternaries: number }
   /** A template string; `${` opens a group on top of it. */
@@ -17,11 +19,36 @@ type Frame =
   /** Between `<Name>` and `</Name>`. */
   | { kind: 'element'; name: string };
 
+/**
+ * What is open, from the inside out. Never changed once it is made, so that
+ * remembering a place in the program costs nothing: this runs on the page's
+ * thread, over text that may be written to slow it down.
+ */
+type Frame = Open & {
+  outer: Frame | null;
+  /** There is an element among the frames. */
+  inElement: boolean;
+  /** All frames can be closed, which is not so inside a tag or a template. */
+  closable: boolean;
+};
+
+const push = (outer: Frame | null, open: Open): Frame => ({
+  ...open,
+  outer,
+  inElement: (outer?.inElement ?? false) || open.kind === 'element',
+  closable:
+    (outer?.closable ?? true) &&
+    (open.kind === 'element' || open.kind === 'group'),
+});
+
 const CLOSE: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
 
 /** After one of these, `<` starts an element and `/` a regular expression. */
 const EXPRESSION_START =
   /(?:[(,=?:&|{[;>!~^%*+-]|=>|\breturn|\bdefault|\bcase|\btypeof)$/;
+
+/** Enough to tell the longest of these words from the end of another one. */
+const WORD = 12;
 
 const TAG = /<([A-Za-z][\w.]*)?(?=[\s/>{]|$)/y;
 
@@ -47,30 +74,28 @@ const endOfString = (source: string, start: number): number => {
   return -1;
 };
 
-const closeAll = (frames: readonly Frame[]): string =>
-  frames
-    .toReversed()
-    .map((frame) => {
-      switch (frame.kind) {
-        case 'element':
-          return `</${frame.name}>`;
-        case 'group':
-          return ' : null'.repeat(frame.ternaries) + CLOSE[frame.open];
-        default:
-          return '';
-      }
-    })
-    .join('');
+const closeAll = (top: Frame): string => {
+  let tail = '';
+  for (let frame: Frame | null = top; frame; frame = frame.outer) {
+    if (frame.kind === 'element') {
+      tail += `</${frame.name}>`;
+    } else if (frame.kind === 'group') {
+      tail += ' : null'.repeat(frame.ternaries) + CLOSE[frame.open];
+    }
+  }
+  return tail;
+};
 
 /**
  * Returns the source as it is when nothing is open, a closed version of it, or
  * null when there is nothing to draw yet.
  */
 export const autoclose = (source: string): string | null => {
-  const frames: Frame[] = [];
-  /** The latest place where the program can be cut, already closed. */
-  let drawable: { end: number; tail: string } | null = null;
-  /** Code before the current position, without spaces and comments. */
+  if (source.length > LIMITS.source) return null;
+  let top: Frame | null = null;
+  /** The latest place where the program can be cut. */
+  let drawable: { end: number; top: Frame } | null = null;
+  /** The last characters of code, without spaces and comments. */
   let before = '';
   let i = 0;
 
@@ -79,37 +104,32 @@ export const autoclose = (source: string): string | null => {
 
   const markDrawable = () => {
     complete = true;
-    const inElement = frames.some((frame) => frame.kind === 'element');
-    const closable = frames.every(
-      (frame) => frame.kind === 'element' || frame.kind === 'group',
-    );
-    if (inElement && closable) {
-      drawable = { end: i, tail: closeAll(frames) };
-    }
+    if (top?.inElement && top.closable) drawable = { end: i, top };
   };
 
   const openTag = (): boolean => {
     TAG.lastIndex = i;
     const match = TAG.exec(source);
     if (!match) return false;
-    frames.push({ kind: 'tag', name: match[1] ?? '' });
+    // `<T extends object>(x: T) => …` is a function.
+    if (/^<\w+\s+extends\s/.test(source.slice(i, i + 80))) return false;
+    top = push(top, { kind: 'tag', name: match[1] ?? '' });
     i += match[0].length;
     return true;
   };
 
   scan: while (i < source.length) {
     const char = source[i] as string;
-    const top = frames.at(-1);
 
     if (top?.kind === 'template') {
       if (char === '\\') {
         i += 2;
       } else if (char === '`') {
-        frames.pop();
+        top = top.outer;
         before = '`';
         i++;
       } else if (source.startsWith('${', i)) {
-        frames.push({ kind: 'group', open: '{', ternaries: 0 });
+        top = push(top, { kind: 'group', open: '{', ternaries: 0 });
         before = '{';
         i += 2;
       } else {
@@ -122,14 +142,14 @@ export const autoclose = (source: string): string | null => {
       if (source.startsWith('</', i)) {
         const end = source.indexOf('>', i);
         if (end < 0) break;
-        frames.pop();
+        top = top.outer;
         i = end + 1;
         before = 'x';
         markDrawable();
       } else if (char === '<') {
         if (!openTag()) i++;
       } else if (char === '{') {
-        frames.push({ kind: 'group', open: '{', ternaries: 0 });
+        top = push(top, { kind: 'group', open: '{', ternaries: 0 });
         before = '{';
         i++;
       } else {
@@ -145,17 +165,16 @@ export const autoclose = (source: string): string | null => {
         if (end < 0) break;
         i = end + 1;
       } else if (char === '{') {
-        frames.push({ kind: 'group', open: '{', ternaries: 0 });
+        top = push(top, { kind: 'group', open: '{', ternaries: 0 });
         before = '{';
         i++;
       } else if (source.startsWith('/>', i)) {
-        frames.pop();
+        top = top.outer;
         i += 2;
         before = 'x';
         markDrawable();
       } else if (char === '>') {
-        frames.pop();
-        frames.push({ kind: 'element', name: top.name });
+        top = push(top.outer, { kind: 'element', name: top.name });
         i++;
         before = 'x';
         markDrawable();
@@ -193,7 +212,7 @@ export const autoclose = (source: string): string | null => {
         continue;
       }
       case '`':
-        frames.push({ kind: 'template' });
+        top = push(top, { kind: 'template' });
         i++;
         continue;
       case '/':
@@ -211,16 +230,16 @@ export const autoclose = (source: string): string | null => {
       case '(':
       case '[':
       case '{':
-        frames.push({ kind: 'group', open: char, ternaries: 0 });
+        top = push(top, { kind: 'group', open: char, ternaries: 0 });
         break;
       case ')':
       case ']':
       case '}':
-        frames.pop();
+        top = (top as Frame | null)?.outer ?? null;
         i++;
         before = char;
         // `{expression}` between two tags is complete as well.
-        if (frames.at(-1)?.kind === 'element') markDrawable();
+        if ((top as Frame | null)?.kind === 'element') markDrawable();
         continue;
       case '?':
         // `?.` and `??` are not the start of a choice.
@@ -229,10 +248,14 @@ export const autoclose = (source: string): string | null => {
           before = '?';
           continue;
         }
-        if (top?.kind === 'group') top.ternaries++;
+        if (top?.kind === 'group') {
+          top = { ...top, ternaries: top.ternaries + 1 };
+        }
         break;
       case ':':
-        if (top?.kind === 'group' && top.ternaries > 0) top.ternaries--;
+        if (top?.kind === 'group' && top.ternaries > 0) {
+          top = { ...top, ternaries: top.ternaries - 1 };
+        }
         break;
     }
 
@@ -242,15 +265,15 @@ export const autoclose = (source: string): string | null => {
       /[\w$]$/.test(before) &&
       /[\w$]/.test(source[i - 1] ?? '')
     ) {
-      before += char;
+      before = (before + char).slice(-WORD);
     } else {
       before = /[\w$]/.test(char) ? char : `${before.slice(-1)}${char}`;
     }
     i++;
   }
 
-  if (complete && frames.length === 0 && i >= source.length) return source;
+  if (complete && !top && i >= source.length) return source;
   if (!drawable) return null;
-  const { end, tail } = drawable as { end: number; tail: string };
-  return source.slice(0, end) + tail;
+  const cut = drawable as { end: number; top: Frame };
+  return source.slice(0, cut.end) + closeAll(cut.top);
 };

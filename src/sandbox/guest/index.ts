@@ -9,8 +9,16 @@ import type {
   Element as OutputElement,
   Value,
 } from '../../core/protocol.js';
-import { installFormatting } from './format.js';
-import { restoreSlots, type Slot, type Slots, saveSlots } from './state.js';
+import { installIntl, type MakeFormatter, type UseFormatter } from './intl.js';
+import {
+  alike,
+  copySlots,
+  relink,
+  restoreSlots,
+  type Slot,
+  type Slots,
+  saveSlots,
+} from './state.js';
 
 /*
  * The part that runs inside QuickJS, together with the model's program: a
@@ -25,12 +33,21 @@ type Component = (props: Record<string, unknown>) => unknown;
 type Handler = (...args: unknown[]) => unknown;
 
 const ELEMENT = Symbol('element');
+const CONTEXT = Symbol('context');
+
+interface Context {
+  [CONTEXT]: true;
+  value: unknown;
+  Provider: Context;
+}
 
 interface GuestElement {
   [ELEMENT]: true;
-  type: string | Component;
+  type: string | Component | Context;
   key: string | null;
   props: Record<string, unknown>;
+  /** The children were written one after the other, and not as one list. */
+  many: boolean;
 }
 
 interface Effect {
@@ -45,10 +62,35 @@ class LimitError extends Error {}
 const FRAGMENT = '';
 const MAX_VALUES = 200_000;
 
-let App: Component | null = null;
-let slots: Slots = new Map();
-let handlers = new Map<string, Handler>();
-const cleanups = new Map<string, () => unknown>();
+/** Everything that belongs to the running program. */
+interface Run {
+  App: Component | null;
+  slots: Slots;
+  handlers: Map<string, Handler>;
+  cleanups: Map<string, () => unknown>;
+}
+
+const newRun = (): Run => ({
+  App: null,
+  slots: new Map(),
+  handlers: new Map(),
+  cleanups: new Map(),
+});
+
+let run = newRun();
+/** Setters and dispatchers: the same function in every drawing, as in React. */
+let setters = new Map<string, Handler>();
+let reducers = new Map<string, Handler>();
+
+/**
+ * A copy of the run at a drawing. The page may refuse a drawing, and an
+ * endless loop ends without passing any `catch`, so going back can't rely on
+ * code that runs after the failure.
+ */
+type Snapshot = Run & { refs: Map<string, unknown> };
+/** The drawing on the page, and the one that was sent last. */
+let shown: Snapshot | null = null;
+let sent: Snapshot | null = null;
 
 /** What one pass over the program collects. */
 let pass = {
@@ -58,6 +100,8 @@ let pass = {
   nodes: 0,
   values: 0,
 };
+/** Objects of an earlier version, and those that stand for them now. */
+let renewed = new Map<object, object>();
 let owner = '';
 let cursor = 0;
 let dirty = false;
@@ -65,8 +109,6 @@ let dirty = false;
 let calling = false;
 let asks: string[] = [];
 let failure: Failure | undefined;
-/** State at the last drawing that worked. */
-let saved: string | null = null;
 
 const isElement = (value: unknown): value is GuestElement =>
   typeof value === 'object' && value !== null && ELEMENT in value;
@@ -77,51 +119,85 @@ const createElement = (
   ...children: unknown[]
 ): GuestElement => {
   const { key, ref: _, ...rest } = props ?? {};
-  if (children.length === 1) rest.children = children[0];
-  else if (children.length > 1) rest.children = children;
+  const many = children.length > 1;
+  if (many) rest.children = children;
+  else if (children.length === 1) rest.children = children[0];
   return {
     [ELEMENT]: true,
-    type: type as string | Component,
+    type: type as GuestElement['type'],
     key: key === undefined || key === null ? null : String(key),
     props: rest,
+    many,
   };
+};
+
+const createContext = (value: unknown): Context => {
+  const context = { [CONTEXT]: true, value } as Context;
+  context.Provider = context;
+  return context;
 };
 
 // Hooks
 
-const useSlot = (create: () => Slot): [Slot, string] => {
+const nextKey = (): string => {
   if (!owner) throw new Error('Hooks can only be used inside a component');
   const key = `${owner}#${cursor++}`;
   pass.visited.add(key);
-  let slot = slots.get(key);
-  if (!slot) {
-    slot = create();
-    slots.set(key, slot);
+  return key;
+};
+
+/**
+ * The slot of a hook. `create` makes the first value. A slot from an earlier
+ * version of the program or from another Worker keeps its value, but when
+ * nothing has changed it, the new value takes its place: it has the same
+ * content, and is the one that the rest of the program compares with.
+ */
+const useSlot = (
+  kind: Slot['kind'],
+  create: () => unknown,
+  adopt: (slot: Slot, first: unknown) => void,
+): [Slot, string] => {
+  const key = nextKey();
+  let slot = run.slots.get(key);
+  if (slot?.kind !== kind) {
+    const value = create();
+    slot = { kind, value, first: value };
+    run.slots.set(key, slot);
+  } else if (slot.kept) {
+    slot.kept = false;
+    adopt(slot, create());
   }
   return [slot, key];
 };
 
-const sameDeps = (a: unknown[] | undefined, b: unknown[] | undefined) =>
-  a !== undefined &&
-  b !== undefined &&
-  a.length === b.length &&
-  a.every((value, i) => Object.is(value, b[i]));
+const once = (map: Map<string, Handler>, key: string, make: () => Handler) => {
+  let made = map.get(key);
+  if (!made) {
+    made = make();
+    map.set(key, made);
+  }
+  return made;
+};
 
 const useState = (initial?: unknown) => {
-  const [, key] = useSlot(() => ({
-    value: typeof initial === 'function' ? initial() : initial,
-  }));
-  const set = (next: unknown) => {
+  const [slot, key] = useSlot(
+    'state',
+    () => (typeof initial === 'function' ? initial() : initial),
+    (kept, first) => {
+      kept.first = first;
+      if (alike(kept.value, first, renewed)) kept.value = first;
+    },
+  );
+  const set = once(setters, key, () => (next: unknown) => {
     // Looked up again: the slots may have been restored in the meantime.
-    const slot = slots.get(key);
-    if (!slot) return;
-    const value = typeof next === 'function' ? next(slot.value) : next;
-    if (Object.is(value, slot.value)) return;
-    slot.value = value;
-    if (calling) slot.touched = true;
+    const now = run.slots.get(key);
+    if (!now) return;
+    const value = typeof next === 'function' ? next(now.value) : next;
+    if (Object.is(value, now.value)) return;
+    now.value = value;
     dirty = true;
-  };
-  return [slots.get(key)?.value, set];
+  });
+  return [slot.value, set];
 };
 
 const useReducer = (
@@ -129,39 +205,77 @@ const useReducer = (
   initial: unknown,
   create?: (initial: unknown) => unknown,
 ) => {
+  const id = `${owner}#${cursor}`;
   const [state, set] = useState(() => (create ? create(initial) : initial)) as [
     unknown,
-    (next: unknown) => void,
+    Handler,
   ];
-  return [
-    state,
-    (action: unknown) => set((current: unknown) => reducer(current, action)),
-  ];
+  reducers.set(id, reducer as Handler);
+  const dispatch = once(
+    setters,
+    `${id}:dispatch`,
+    () => (action: unknown) =>
+      set((current: unknown) => reducers.get(id)?.(current, action)),
+  );
+  return [state, dispatch];
 };
 
 const useRef = (initial: unknown) =>
-  useSlot(() => ({ value: { current: initial } }))[0].value;
+  useSlot(
+    'ref',
+    () => ({ current: initial }),
+    (kept, first) => {
+      const ref = kept.value as { current: unknown };
+      kept.first = (first as typeof ref).current;
+      if (alike(ref.current, kept.first, renewed)) ref.current = kept.first;
+    },
+  )[0].value;
+
+const sameDeps = (a: unknown[] | undefined, b: unknown[] | undefined) =>
+  a !== undefined &&
+  b !== undefined &&
+  a.length === b.length &&
+  a.every((value, i) => Object.is(value, b[i]));
 
 const useMemo = (create: () => unknown, deps?: unknown[]) => {
-  const [slot] = useSlot(() => ({ memo: true }));
-  if (!('value' in slot) || !sameDeps(slot.deps, deps)) {
-    slot.value = create();
-    slot.deps = deps;
-  }
+  let fresh = false;
+  const [slot] = useSlot(
+    'memo',
+    () => {
+      fresh = true;
+      return create();
+    },
+    (kept, first) => {
+      if (alike(kept.value, first, renewed)) kept.value = first;
+    },
+  );
+  if (!fresh && !sameDeps(slot.deps, deps)) slot.value = create();
+  slot.deps = deps;
   return slot.value;
 };
 
-const useCallback = (callback: unknown, _deps?: unknown[]) => {
-  cursor++;
-  return callback;
+const useCallback = (callback: unknown, deps?: unknown[]) =>
+  useMemo(() => callback, deps);
+
+const useEffect = (effect: () => unknown, deps?: unknown[]) => {
+  let kept = false;
+  const [slot, key] = useSlot(
+    'effect',
+    () => undefined,
+    () => {
+      // It ran before the last drawing, and what it did is in the state.
+      kept = true;
+    },
+  );
+  if (kept) slot.deps = deps;
+  else if (!sameDeps(slot.deps, deps)) {
+    pass.effects.push({ slot, key, run: effect, deps });
+  }
 };
 
-const useEffect = (run: () => unknown, deps?: unknown[]) => {
-  const [slot, key] = useSlot(() => ({}));
-  if (!sameDeps(slot.deps, deps)) pass.effects.push({ slot, key, run, deps });
-};
+const useId = () => `id-${nextKey()}`;
 
-const useId = () => `id-${useSlot(() => ({}))[1]}`;
+const useContext = (context: Context) => context.value;
 
 // Drawing
 
@@ -185,6 +299,8 @@ const toData = (
     case 'number':
       return Number.isFinite(value) ? value : null;
     case 'function':
+      // A component can only use the functions that it declares as props.
+      if (depth > 0) return null;
       pass.handlers.set(at, value as Handler);
       return { $fn: at } satisfies HandlerRef;
     case 'object':
@@ -200,8 +316,9 @@ const toData = (
     return ref as unknown as Value;
   }
   if (value instanceof Date) return value.toLocaleString();
-  if (value instanceof Map) return toData([...value], at, depth, level);
-  if (value instanceof Set) return toData([...value], at, depth, level);
+  if (value instanceof Map || value instanceof Set) {
+    return toData([...value], at, depth, level);
+  }
   if (Array.isArray(value)) {
     return value
       .slice(0, LIMITS.items)
@@ -209,14 +326,16 @@ const toData = (
   }
   const data: Record<string, Value> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (item !== undefined)
-      data[key] = toData(item, `${at}.${key}`, depth + 1, level);
+    // These two names mark functions and elements.
+    if (item === undefined || key === '$fn' || key === '$el') continue;
+    data[key] = toData(item, `${at}.${key}`, depth + 1, level);
   }
   return data;
 };
 
 const drawChildren = (
   children: unknown,
+  many: boolean,
   path: string,
   level: number,
 ): Node[] => {
@@ -226,8 +345,8 @@ const drawChildren = (
     if (child === null || child === undefined || typeof child === 'boolean') {
       return;
     }
-    if (Array.isArray(child)) {
-      child.forEach((item, i) => {
+    if (Array.isArray(child) || child instanceof Set || child instanceof Map) {
+      [...child].forEach((item, i) => {
         add(item, `${position}.${i}`);
       });
     } else if (isElement(child)) {
@@ -236,6 +355,8 @@ const drawChildren = (
         child.key === null
           ? position
           : `${position.replace(/\d+$/, '')}$${child.key.replaceAll('/', '//')}`;
+      // Another component in the same place is another component.
+      if (typeof child.type === 'function') key += `:${child.type.name}`;
       while (keys.has(key)) key += '~';
       keys.add(key);
       nodes.push(drawElement(child, key, `${path}/${key}`, level));
@@ -244,14 +365,42 @@ const drawChildren = (
       nodes.push(String(child));
     }
   };
-  if (Array.isArray(children)) {
-    children.forEach((child, i) => {
+  // A list that is the only child is numbered like one among others, so that
+  // it stays the same list when a growing program gets another child.
+  if (many) {
+    (children as unknown[]).forEach((child, i) => {
       add(child, String(i));
     });
   } else {
     add(children, '0');
   }
   return nodes;
+};
+
+const drawComponent = (
+  type: Component,
+  props: Record<string, unknown>,
+  path: string,
+  level: number,
+): Node[] => {
+  const outer = { owner, cursor, effects: pass.effects };
+  // Never empty, not even for the outermost component.
+  owner = `${path}:`;
+  cursor = 0;
+  pass.effects = [];
+  try {
+    const drawn = type(props);
+    const own = pass.effects;
+    pass.effects = [];
+    const nodes = drawChildren(drawn, false, owner, level + 1);
+    // Effects of the children run first, as in React.
+    outer.effects.push(...pass.effects, ...own);
+    return nodes;
+  } finally {
+    owner = outer.owner;
+    cursor = outer.cursor;
+    pass.effects = outer.effects;
+  }
 };
 
 const drawElement = (
@@ -264,18 +413,19 @@ const drawElement = (
   if (level > LIMITS.elementDepth) {
     throw new LimitError(`More than ${LIMITS.elementDepth} levels of elements`);
   }
-  const { type, props } = element;
+  const { type, props, many } = element;
 
   if (typeof type === 'function') {
-    const outer = { owner, cursor };
-    owner = `${path}:${type.name || 'Component'}`;
-    cursor = 0;
+    return { t: FRAGMENT, k: key, c: drawComponent(type, props, path, level) };
+  }
+  if (typeof type === 'object' && type !== null && CONTEXT in type) {
+    const outer = type.value;
+    type.value = props.value;
     try {
-      const drawn = type(props);
-      return { t: FRAGMENT, k: key, c: drawChildren(drawn, owner, level + 1) };
+      const nodes = drawChildren(props.children, many, path, level + 1);
+      return { t: FRAGMENT, k: key, c: nodes };
     } finally {
-      owner = outer.owner;
-      cursor = outer.cursor;
+      type.value = outer;
     }
   }
   if (typeof type !== 'string') {
@@ -292,25 +442,37 @@ const drawElement = (
     t: type,
     k: key,
     p: data,
-    c: drawChildren(children, path, level + 1),
+    c: drawChildren(children, many, path, level + 1),
   };
 };
 
 const runEffects = () => {
-  for (const { slot, key, run, deps } of pass.effects) {
-    cleanups.get(key)?.();
-    cleanups.delete(key);
+  for (const { slot, key, run: effect, deps } of pass.effects) {
+    run.cleanups.get(key)?.();
+    run.cleanups.delete(key);
     slot.deps = deps;
-    const cleanup = run();
+    const cleanup = effect();
     if (typeof cleanup === 'function') {
-      cleanups.set(key, cleanup as () => unknown);
+      run.cleanups.set(key, cleanup as () => unknown);
     }
+  }
+};
+
+/** Components that are gone lose their state, as in React. */
+const forgetUnmounted = () => {
+  for (const key of [...run.slots.keys()]) {
+    if (pass.visited.has(key)) continue;
+    run.cleanups.get(key)?.();
+    run.cleanups.delete(key);
+    run.slots.delete(key);
+    setters.delete(key);
   }
 };
 
 /** Draws until the program stops changing its own state. */
 const draw = (): Node => {
-  if (!App) throw new Error('Nothing to draw');
+  if (!run.App) throw new Error('Nothing to draw');
+  const app = createElement(run.App, null);
   let tree: Node = '';
   for (let round = 0; round <= LIMITS.rerenders; round++) {
     dirty = false;
@@ -323,22 +485,17 @@ const draw = (): Node => {
       nodes: 0,
       values: 0,
     };
-    tree = drawElement(createElement(App, null), '0', '', 0);
+    tree = drawElement(app, '0', '', 0);
+    if (renewed.size > 0) {
+      if (relink(run.slots, renewed)) dirty = true;
+      renewed = new Map();
+    }
     if (!dirty) runEffects();
+    if (!dirty) forgetUnmounted();
     if (!dirty) break;
   }
-  handlers = pass.handlers;
+  run.handlers = pass.handlers;
   return tree;
-};
-
-/** Components that are gone lose their state, as in React. */
-const forgetUnmounted = () => {
-  for (const key of [...slots.keys()]) {
-    if (pass.visited.has(key)) continue;
-    cleanups.get(key)?.();
-    cleanups.delete(key);
-    slots.delete(key);
-  }
 };
 
 const describe = (error: unknown, code: ErrorCode): Failure => {
@@ -355,14 +512,67 @@ const describe = (error: unknown, code: ErrorCode): Failure => {
   return { code: limit ? 'limit' : code, message: message.slice(0, 500) };
 };
 
+const takeSnapshot = (): Snapshot => ({
+  App: run.App,
+  slots: copySlots(run.slots),
+  handlers: run.handlers,
+  cleanups: new Map(run.cleanups),
+  refs: new Map(
+    [...run.slots]
+      .filter(([, slot]) => slot.kind === 'ref')
+      .map(([key, { value }]) => [
+        key,
+        (value as { current: unknown }).current,
+      ]),
+  ),
+});
+
+/** Whatever was sent last is on the page by now, unless `recover` was called. */
+const begin = () => {
+  shown = sent ?? shown;
+  sent = null;
+  failure = undefined;
+  asks = [];
+};
+
 const finish = (tree: Node): string => {
-  saved = saveSlots(slots, isElement);
-  const drawing: Drawing = { tree, state: saved, asks: asks.splice(0) };
+  sent = takeSnapshot();
+  const { text, lossy } = saveSlots(run.slots, isElement);
+  const drawing: Drawing = {
+    tree,
+    state: text,
+    lossy,
+    asks: asks.splice(0),
+  };
   return JSON.stringify({ drawing, error: failure });
 };
 
 const fail = (error: unknown, code: ErrorCode): string =>
   JSON.stringify({ error: describe(error, code) });
+
+/**
+ * Goes back to the drawing on the page, after a change that can't be drawn.
+ * Called by the Worker after every answer without a drawing.
+ */
+export const recover = (): void => {
+  sent = null;
+  calling = false;
+  owner = '';
+  renewed = new Map();
+  if (!shown) {
+    run = newRun();
+    return;
+  }
+  run = {
+    ...shown,
+    slots: copySlots(shown.slots),
+    cleanups: new Map(shown.cleanups),
+  };
+  for (const [key, current] of shown.refs) {
+    const ref = run.slots.get(key)?.value as { current: unknown } | undefined;
+    if (ref) ref.current = current;
+  }
+};
 
 type Program = (
   module: { exports: { default?: unknown } },
@@ -370,20 +580,30 @@ type Program = (
   require: () => unknown,
 ) => void;
 
-/** Starts a program, or a newer version of the running one. */
+/**
+ * Starts a program. `fresh` says that it isn't a longer version of the one
+ * before; otherwise it goes on with the state at hand, or with `state`, which
+ * was saved in another Worker.
+ */
 export const load = (
   program: Program,
   names: string[],
   state: string | null,
-  resume: boolean,
+  fresh: boolean,
 ): string => {
-  const before = { App, slots };
-  failure = undefined;
-  asks = [];
+  begin();
   try {
-    const previous = state === null ? slots : restoreSlots(state);
-    slots = new Map([...previous].filter(([, slot]) => resume || slot.touched));
-    cleanups.clear();
+    const kept = state === null ? copySlots(run.slots) : restoreSlots(state);
+    const next = newRun();
+    if (fresh) {
+      setters = new Map();
+      reducers = new Map();
+    } else {
+      next.slots = kept;
+      next.cleanups = new Map(run.cleanups);
+      for (const slot of kept.values()) slot.kept = true;
+    }
+    run = next;
 
     const module: { exports: { default?: unknown } } = { exports: {} };
     // Whatever a program imports, it gets React and the components.
@@ -393,52 +613,50 @@ export const load = (
     };
     program(module, module.exports, () => library);
     if (typeof module.exports.default !== 'function') {
-      App = before.App;
-      slots = before.slots;
       return fail(new Error('No component to draw'), 'compile');
     }
-    App = module.exports.default as Component;
+    run.App = module.exports.default as Component;
     return finish(draw());
   } catch (error) {
-    ({ App, slots } = before);
     return fail(error, 'render');
   }
 };
 
 /** Runs a handler. `settle` draws the result. */
 export const call = (handler: string, args: string): void => {
-  failure = undefined;
-  asks = [];
+  begin();
   calling = true;
-  try {
-    handlers.get(handler)?.(...JSON.parse(args));
-  } catch (error) {
+  const report = (error: unknown) => {
     failure = describe(error, 'handler');
+  };
+  try {
+    const result = run.handlers.get(handler)?.(...JSON.parse(args));
+    if (result instanceof Promise) result.then(undefined, report);
+  } catch (error) {
+    report(error);
   }
 };
 
 export const settle = (): string => {
   calling = false;
   try {
-    const tree = draw();
-    forgetUnmounted();
-    return finish(tree);
+    return finish(draw());
   } catch (error) {
     return fail(error, 'render');
   }
 };
 
-/**
- * Goes back to the last drawing, after a change that can't be drawn. The page
- * still shows that drawing, and its handlers are still the current ones.
- */
-export const recover = (): void => {
-  if (saved !== null) slots = restoreSlots(saved);
+const startTransition = (change: Handler): void => {
+  change();
 };
 
 const React = {
   createElement,
+  createContext,
   Fragment: FRAGMENT,
+  // Only there to save work, which is no concern for programs of this size.
+  memo: (component: unknown) => component,
+  forwardRef: (draw: Handler) => (props: unknown) => draw(props, null),
   useState,
   useReducer,
   useRef,
@@ -447,17 +665,30 @@ const React = {
   useEffect,
   useLayoutEffect: useEffect,
   useId,
+  useContext,
+  useDeferredValue: (value: unknown) => value,
+  useTransition: () => [false, startTransition],
+  startTransition,
 };
-
-installFormatting();
 
 const quiet = () => {};
 
-Object.assign(globalThis, React, {
-  React,
-  console: { log: quiet, info: quiet, warn: quiet, error: quiet, debug: quiet },
-  /** Puts a text into the user's message box. Works only during a click. */
-  ask: (text: unknown) => {
-    if (calling) asks.push(String(text).slice(0, LIMITS.ask));
-  },
-});
+/** Called once, before any program. */
+export const install = (make: MakeFormatter, use: UseFormatter): void => {
+  installIntl(make, use);
+  Object.assign(globalThis, React, {
+    React,
+    console: {
+      log: quiet,
+      info: quiet,
+      warn: quiet,
+      error: quiet,
+      debug: quiet,
+    },
+    /** Puts a text into the user's message box. Works only during a click. */
+    ask: (text: unknown) => {
+      // Only the last text of a click counts.
+      if (calling) asks = [String(text)];
+    },
+  });
+};

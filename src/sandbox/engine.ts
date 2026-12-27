@@ -16,6 +16,7 @@ import type {
 } from '../core/protocol.js';
 import { type Result, readResult } from './check.js';
 import { compile } from './compile.js';
+import { createFormatters, type Formatter } from './intl.js';
 
 /**
  * Starts QuickJS with a fixed ceiling on its memory. `setMemoryLimit` of the
@@ -28,6 +29,11 @@ export const startQuickJS = (
   newQuickJSWASMModuleFromVariant(
     newVariant(variant, { wasmMemory: new WebAssembly.Memory(LIMITS.memory) }),
   );
+
+const TOO_LONG: Failure = {
+  code: 'timeout',
+  message: 'The program ran too long',
+};
 
 /** A run that ended with an error the guest runtime could not catch. */
 class RunError extends Error {
@@ -80,11 +86,12 @@ export class Engine {
     // Before the clock is connected: this is our own code, however long it
     // takes on a slow computer.
     this.guest = this.run('sandbox', () => this.context.evalCode(guestCode));
+    this.connectIntl();
     this.runtime.setInterruptHandler(() => this.clock.tick());
   }
 
   load(message: Omit<LoadMessage, 'id' | 'type'>): Result {
-    const { source, names, state, resume } = message;
+    const { source, names, state, fresh } = message;
     if (source.length > LIMITS.source) {
       return this.failed('limit', 'The source is too long');
     }
@@ -94,19 +101,16 @@ export class Engine {
     } catch (error) {
       return this.failed('compile', (error as Error).message);
     }
-    return this.guarded(() => {
+    const result = this.guarded(() => {
       const program = this.run('compile', () => this.context.evalCode(code));
-      try {
-        return this.ask('load', [
-          program,
-          this.evaluate(JSON.stringify(names)),
-          state === null ? this.context.null : this.context.newString(state),
-          resume ? this.context.true : this.context.false,
-        ]);
-      } finally {
-        if (program.alive) program.dispose();
-      }
+      return this.ask('load', [
+        program,
+        this.evaluate(JSON.stringify(names)),
+        state === null ? this.context.null : this.context.newString(state),
+        fresh ? this.context.true : this.context.false,
+      ]);
     });
+    return this.finish(result);
   }
 
   call(message: Omit<CallMessage, 'id' | 'type'>): Result {
@@ -122,24 +126,79 @@ export class Engine {
       failure = error.failure;
     }
     // Drawn even after a failure: the handler may have done half of its work.
-    const result = this.guarded(() => this.ask('settle', []));
+    const result = this.finish(this.settle());
+    return failure ? { ...result, error: failure } : result;
+  }
+
+  private settle(): Result {
+    return this.guarded(() => this.ask('settle', []));
+  }
+
+  /** Runs what waits for promises, and goes back if there is no drawing. */
+  private finish(first: Result): Result {
+    let result = first;
+    try {
+      // Drawing may start promises, and they may change the state again.
+      for (let i = 0; i < 3 && result.drawing && this.runJobs() > 0; i++) {
+        const { error, drawing } = result;
+        const next = this.settle();
+        next.error ??= error;
+        next.drawing?.asks.unshift(...drawing.asks);
+        result = next;
+      }
+    } catch (error) {
+      if (!(error instanceof RunError)) throw error;
+      result = { ...result, error: error.failure };
+    }
     if (!result.drawing) {
       this.guarded(() => {
         this.invoke('sandbox', 'recover', []).dispose();
         return {};
       });
     }
-    return failure && !result.error ? { ...result, error: failure } : result;
+    return result;
   }
 
-  /** Lets `async` handlers go on after an `await`. */
-  private runJobs(): void {
+  /** Lets `async` functions go on after an `await`. Returns how many did. */
+  private runJobs(): number {
     this.clock.start();
     const result = this.runtime.executePendingJobs(1000);
     if (result.error) {
       throw new RunError(this.describe(result.error, 'handler'));
     }
+    const count = result.value;
     result.dispose();
+    // An endless loop in a promise ends without an error.
+    if (this.clock.late) throw new RunError(TOO_LONG);
+    return count;
+  }
+
+  private connectIntl(): void {
+    const { context } = this;
+    const createFormatter = createFormatters();
+    const made: Formatter[] = [];
+    const make = context.newFunction('make', (name, setup) => {
+      const formatter = createFormatter(
+        context.getString(name),
+        context.getString(setup),
+      );
+      return context.newNumber(made.push(formatter) - 1);
+    });
+    const use = context.newFunction('use', (id, ...handles) => {
+      const formatter = made[context.getNumber(id)];
+      if (!formatter) throw new TypeError('Unknown format');
+      const args = formatter.takes.map((type, i) => {
+        const handle = handles[i] ?? context.undefined;
+        return type === 'number'
+          ? context.getNumber(handle)
+          : context.getString(handle);
+      });
+      const result = formatter.use(...args);
+      return typeof result === 'number'
+        ? context.newNumber(result)
+        : context.newString(result);
+    });
+    this.invoke('sandbox', 'install', [make, use]).dispose();
   }
 
   private guarded(run: () => Result): Result {
@@ -207,9 +266,10 @@ export class Engine {
       // The error itself can't be read.
     }
     error.dispose();
-    if (late) return { code: 'timeout', message: 'The program ran too long' };
+    if (late) return TOO_LONG;
     return {
-      code: /out of memory/.test(message) ? 'limit' : code,
+      // Without any memory left, QuickJS throws null.
+      code: /out of memory|^null$/.test(message) ? 'limit' : code,
       message: message.slice(0, 500),
     };
   }

@@ -1,6 +1,9 @@
 import {
+  type CSSProperties,
+  memo,
   type ReactNode,
   type RefObject,
+  Suspense,
   useEffect,
   useMemo,
   useRef,
@@ -10,7 +13,7 @@ import { autoclose } from '../core/autoclose.js';
 import { LIMITS } from '../core/limits.js';
 import type { Failure, Node } from '../core/protocol.js';
 import type { Kit } from '../kit/defineKit.js';
-import { drawNode } from './draw.js';
+import { Boundary, drawNode, isBlank, type Target } from './draw.js';
 import { Session } from './session.js';
 
 export interface IntelligentUIProps {
@@ -31,23 +34,96 @@ export interface IntelligentUIProps {
   createWorker?: () => Worker;
 }
 
-const createBundledWorker = () =>
-  new Worker(new URL('../../worker.js', import.meta.url), { type: 'module' });
+const createBundledWorker = () => {
+  if (!import.meta.url) {
+    throw new Error('CommonJS code can not find worker.js: pass createWorker');
+  }
+  return new Worker(new URL('../../worker.js', import.meta.url), {
+    type: 'module',
+  });
+};
 
-/** Becomes true when the element comes near the screen, and stays true. */
-const useNear = (ref: RefObject<HTMLElement | null>): boolean => {
-  const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
+/**
+ * A program can't paint or be clicked outside its own box, whatever it draws.
+ * The margin leaves room for focus rings.
+ */
+const BOX: CSSProperties = {
+  position: 'relative',
+  isolation: 'isolate',
+  overflow: 'clip',
+  overflowClipMargin: 4,
+  overflowWrap: 'anywhere',
+};
+
+/** Distance from the screen, in pixels, at which a UI starts. */
+const NEAR = '600px 0px';
+
+/**
+ * Becomes true when the element comes near the screen, and stays true.
+ * `onNear` is called every time it comes near.
+ */
+const useNear = (
+  ref: RefObject<HTMLElement | null>,
+  onNear: () => void,
+): boolean => {
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    if (near || !ref.current) return;
-    const margin = { rootMargin: '600px 0px', scrollMargin: '600px 0px' };
+    if (!ref.current || typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return;
+    }
+    const margin = { rootMargin: NEAR, scrollMargin: NEAR };
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+      if (!entries.at(-1)?.isIntersecting) return;
+      setNear(true);
+      onNear();
     }, margin);
     observer.observe(ref.current);
     return () => observer.disconnect();
-  }, [near, ref]);
+  }, [ref, onNear]);
   return near;
 };
+
+interface Broken {
+  failure: Failure;
+  /** The source that can't be drawn; null for any. */
+  source: string | null;
+}
+
+/** Reports the crashes of components: each one once, and only at the end. */
+class Crashes {
+  private readonly found = new Map<string, Failure>();
+  private readonly reported = new Set<string>();
+
+  add(component: string, error: unknown): void {
+    const message =
+      `<${component}> ${error instanceof Error ? error.message : String(error)}`.slice(
+        0,
+        500,
+      );
+    this.found.set(message, { code: 'render', message });
+  }
+
+  /** Forgets what happened to an earlier version. */
+  clear(): void {
+    this.found.clear();
+  }
+
+  report(onError: ((failure: Failure) => void) | undefined): void {
+    for (const [message, failure] of this.found) {
+      if (this.reported.has(message) || this.reported.size >= 10) continue;
+      this.reported.add(message);
+      onError?.(failure);
+    }
+    this.found.clear();
+  }
+}
+
+// The same elements for the same drawing: a component that crashed is only
+// tried again when there is something new to draw.
+const Drawing = memo(({ tree, target }: { tree: Node; target: Target }) =>
+  drawNode(tree, 'root', target),
+);
 
 export const IntelligentUI = ({
   source,
@@ -60,15 +136,17 @@ export const IntelligentUI = ({
   createWorker = createBundledWorker,
 }: IntelligentUIProps): ReactNode => {
   const box = useRef<HTMLDivElement>(null);
-  const near = useNear(box);
   const [session, setSession] = useState<Session | null>(null);
   const [tree, setTree] = useState<Node | null>(null);
-  const [broken, setBroken] = useState<Failure | null>(null);
+  const [broken, setBroken] = useState<Broken | null>(null);
+  const [crashes] = useState(() => new Crashes());
 
-  const latest = useRef({ onAsk, onError, createWorker });
+  const latest = useRef({ onAsk, onError, createWorker, streaming, session });
   useEffect(() => {
-    latest.current = { onAsk, onError, createWorker };
+    latest.current = { onAsk, onError, createWorker, streaming, session };
   });
+  const [touch] = useState(() => () => latest.current.session?.touch());
+  const near = useNear(box, touch);
 
   useEffect(() => {
     if (!near) return;
@@ -76,19 +154,21 @@ export const IntelligentUI = ({
       names: Object.keys(kit.spec),
       createWorker: () => latest.current.createWorker(),
       onDrawing: (drawing) => {
+        crashes.clear();
         setTree(drawing);
         setBroken(null);
       },
-      onBroken: setBroken,
+      onBroken: (failure, code) => setBroken({ failure, source: code }),
       onError: (failure) => latest.current.onError?.(failure),
       onAsk: (text) => latest.current.onAsk?.(text),
     });
     setSession(next);
     return () => next.close();
-  }, [near, kit]);
+  }, [near, kit, crashes]);
 
-  const loads = useRef<{ by: Session | null; code: string; at: number }>({
-    by: null,
+  const loads = useRef({
+    by: null as Session | null,
+    source: '',
     code: '',
     at: Number.NEGATIVE_INFINITY,
   });
@@ -97,9 +177,15 @@ export const IntelligentUI = ({
     const load = () => {
       const code = streaming ? autoclose(source) : source;
       const last = loads.current;
-      if (code === null || (last.by === session && last.code === code)) return;
-      loads.current = { by: session, code, at: performance.now() };
-      session.load(code);
+      const isNew = last.by !== session;
+      if (code === null || (!isNew && last.code === code)) return;
+      const fresh = isNew || !source.startsWith(last.source);
+      loads.current = { by: session, source, code, at: performance.now() };
+      if (fresh) {
+        setTree(null);
+        setBroken(null);
+      }
+      session.load(code, fresh);
     };
     const wait = streaming
       ? loads.current.at + LIMITS.recompile - performance.now()
@@ -112,30 +198,52 @@ export const IntelligentUI = ({
     return () => clearTimeout(timer);
   }, [source, streaming, session]);
 
-  // While the source grows, a version that can't be drawn is nothing special.
-  const failure = streaming ? null : broken;
+  // While the source grows, a version that can't be drawn is nothing special,
+  // and what went wrong with an earlier version says nothing about this one.
+  const isBroken =
+    !streaming &&
+    broken !== null &&
+    (broken.source === null || broken.source === source);
+  const failure = isBroken ? broken.failure : null;
   useEffect(() => {
     if (failure) latest.current.onError?.(failure);
   }, [failure]);
 
-  // The same elements for the same drawing: a component that crashed is only
-  // tried again when there is something new to draw.
-  const drawing = useMemo(() => {
-    if (tree === null || !session) return null;
-    return drawNode(tree, 'root', {
+  const target = useMemo<Target>(
+    () => ({
       kit,
-      call: (handler, args, click) => session.call(handler, args, click),
-      onCrash: (component, error) =>
-        latest.current.onError?.({
-          code: 'render',
-          message: `<${component}> ${error instanceof Error ? error.message : String(error)}`,
-        }),
-    });
-  }, [tree, kit, session]);
+      call: (handler, args, click) =>
+        session?.call(handler, args, click) ?? Promise.resolve(),
+      onCrash: (component, error) => {
+        crashes.add(component, error);
+        if (!latest.current.streaming) crashes.report(latest.current.onError);
+      },
+    }),
+    [kit, session, crashes],
+  );
+  useEffect(() => {
+    if (!streaming) crashes.report(latest.current.onError);
+  }, [streaming, crashes]);
 
+  const isReady = tree !== null && !(streaming && isBlank(tree));
+  // `Drawing` and `Boundary` keep whatever goes wrong inside this box.
+  const content = useMemo(
+    () => tree !== null && <Drawing tree={tree} target={target} />,
+    [tree, target],
+  );
   return (
-    <div ref={box} data-intelligent-ui="">
-      {failure ? fallback : (drawing ?? placeholder)}
+    <div ref={box} data-intelligent-ui="" style={BOX}>
+      {failure ? (
+        fallback
+      ) : isReady ? (
+        <Suspense fallback={null}>
+          <Boundary name="UI" onCrash={target.onCrash}>
+            {content}
+          </Boundary>
+        </Suspense>
+      ) : (
+        placeholder
+      )}
     </div>
   );
 };

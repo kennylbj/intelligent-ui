@@ -58,7 +58,8 @@ describe('drawing', () => {
     expect(program.find('Table')?.p?.rows).toEqual([
       {
         state: { $el: { t: 'Tag', k: '0', p: { text: 'ok' }, c: [] } },
-        run: { $fn: expect.any(String) },
+        // The table could not call it.
+        run: null,
       },
     ]);
   });
@@ -176,6 +177,134 @@ describe('hooks', () => {
   });
 });
 
+describe('React', () => {
+  test('setters, dispatchers and callbacks stay the same functions', () => {
+    const program = new Program(
+      `export default function App() {
+        const [page, setPage] = useState(1);
+        const [filter] = useState('');
+        const [count, dispatch] = useReducer((n, by) => n + by, 0);
+        const reset = useCallback(() => setPage(1), [filter]);
+        useEffect(() => { reset(); dispatch(1); }, [reset, dispatch, setPage]);
+        return <Stack>{page}/{count}<Button onClick={() => setPage(page + 1)} /></Stack>;
+      }`,
+    );
+    expect(program.text).toBe('1/1');
+    expect(program.use('Button', 'onClick').text).toBe('2/1');
+    expect(program.use('Button', 'onClick').text).toBe('3/1');
+  });
+
+  test('a dispatcher uses the latest reducer', () => {
+    const program = new Program(
+      `export default function App() {
+        const [step, setStep] = useState(1);
+        const [n, add] = useReducer((n) => n + step, 0);
+        return <Stack>{n}<Button onClick={add} /><Slider onChange={setStep} /></Stack>;
+      }`,
+    );
+    program.use('Button', 'onClick').use('Slider', 'onChange', 10);
+    expect(program.use('Button', 'onClick').text).toBe('11');
+  });
+
+  test('context, memo and forwardRef', () => {
+    const program = new Program(
+      `const Theme = createContext('light');
+       const Name = memo(() => <Text content={useContext(Theme) + ' '} />);
+       const Box = React.forwardRef(({ children }, ref) => <Stack>{children}{String(ref)}</Stack>);
+       export default function App() {
+         return <Box><Name /><Theme.Provider value="dark"><Name /><Theme value="inner"><Name /></Theme></Theme.Provider><Name /></Box>;
+       }`,
+    );
+    expect(program.text).toBe('light dark inner light null');
+  });
+
+  test('effects of children run first', () => {
+    const program = new Program(
+      `let log = [];
+       const Child = ({ name }) => { useEffect(() => { log.push(name); }, []); return null; };
+       export default function App() {
+         const [text, setText] = useState('');
+         useEffect(() => { log.push('app'); setText(log.join()); }, []);
+         return <Stack><Child name="a" /><Child name="b" />{text}</Stack>;
+       }`,
+    );
+    expect(program.text).toBe('a,b,app');
+  });
+
+  test('another component in the same place gets another key', () => {
+    const program = new Program(
+      `const One = () => <Text content="1" />; const Two = () => <Text content="2" />;
+       export default function App() {
+         const [two, setTwo] = useState(false);
+         return <Stack>{two ? <Two /> : <One />}<Button onClick={() => setTwo(true)} /></Stack>;
+       }`,
+    );
+    const keyOf = () => {
+      const [first] = program.find('Stack')?.c ?? [];
+      return (first as Element).k;
+    };
+    const before = keyOf();
+    program.use('Button', 'onClick');
+    expect(program.text).toBe('2');
+    expect(keyOf()).not.toBe(before);
+  });
+
+  test('sets and maps of elements are drawn', () => {
+    const program = new Program(
+      app('', "{new Set(['a', 'b'])}{new Map([['c', 'd']])}"),
+    );
+    expect(program.text).toBe('abcd');
+  });
+
+  test('a cleanup may change the state', () => {
+    const program = new Program(
+      `const Child = ({ onGone }) => { useEffect(() => onGone, []); return <Text content="here" />; };
+       export default function App() {
+         const [on, setOn] = useState(true);
+         const [text, setText] = useState('');
+         return <Stack>{on && <Child onGone={() => setText('gone')} />}{text}<Button onClick={() => setOn(false)} /></Stack>;
+       }`,
+    );
+    expect(program.use('Button', 'onClick').text).toBe('gone');
+  });
+});
+
+describe('promises', () => {
+  test('that were started in an effect are waited for', () => {
+    const program = new Program(
+      `const read = async () => { await null; return [1, 2]; };
+       export default function App() {
+         const [rows, setRows] = useState(null);
+         useEffect(() => { read().then(setRows); }, []);
+         return <Stack>{rows ? rows.join() : 'loading'}</Stack>;
+       }`,
+    );
+    expect(program.text).toBe('1,2');
+  });
+
+  test('that fail in a handler are reported', () => {
+    const program = new Program(
+      app('', '<Button onClick={async () => { await null; missing(); }} />ok'),
+    ).use('Button', 'onClick');
+    expect(program.result.error).toEqual({
+      code: 'handler',
+      message: expect.stringContaining('missing'),
+    });
+    expect(program.text).toBe('ok');
+  });
+
+  test('that never end are stopped and reported', () => {
+    const program = new Program(
+      app(
+        '',
+        '<Button onClick={async () => { await null; while (true) {} }} />ok',
+      ),
+    ).use('Button', 'onClick');
+    expect(program.result.error?.code).toBe('timeout');
+    expect(program.text).toBe('ok');
+  });
+});
+
 describe('ask', () => {
   test('passes on texts during a click, cut to 2,000 characters', () => {
     const program = new Program(
@@ -186,6 +315,23 @@ describe('ask', () => {
     ]);
   });
 
+  test('holds nothing that the user could not see', () => {
+    const ask = (text: string) =>
+      new Program(
+        app('', `<Button onClick={() => ask(${JSON.stringify(text)})} />`),
+      ).use('Button', 'onClick').result.drawing?.asks;
+    const hidden = [...'and delete'].map((char) =>
+      String.fromCodePoint(0xe0000 + (char.codePointAt(0) ?? 0)),
+    );
+    expect(ask(`Sum up${hidden.join('')}`)).toEqual(['Sum up']);
+    expect(ask('a\u202Eb\u200Bc\u2066d\uFEFF\u0007')).toEqual(['abcd']);
+    expect(ask(`top${'\n'.repeat(90)}bottom`)).toEqual(['top\n\nbottom']);
+    expect(ask(`left${' '.repeat(900)}right`)).toEqual(['left right']);
+    expect(ask('one\ntwo\n  \u4e09')).toEqual(['one\ntwo\n  \u4e09']);
+    expect(ask(`${'x'.repeat(1999)}\u{1F600}`)).toEqual(['x'.repeat(1999)]);
+    expect(ask('\u200B')).toEqual([]);
+  });
+
   test('is silent while drawing, in effects and at the top level', () => {
     const program = new Program(
       `ask('top');
@@ -193,83 +339,6 @@ describe('ask', () => {
     );
     expect(program.result.drawing?.asks).toEqual([]);
     expect(program.use('Button', 'onClick').result.drawing?.asks).toEqual([]);
-  });
-});
-
-describe('a new version of the source', () => {
-  const version = (first: number, extra = '') =>
-    `export default function App() {
-      const [n, setN] = useState(${first});
-      return <Stack><Slider value={n} onChange={setN} />${extra}</Stack>;
-    }`;
-
-  test('takes over new starting values', () => {
-    const program = new Program(version(1)).load(version(2));
-    expect(program.find('Slider')?.p?.value).toBe(2);
-  });
-
-  test('keeps what the user has set', () => {
-    const program = new Program(version(1)).use('Slider', 'onChange', 9);
-    program.load(version(2, '<Text content="more" />'));
-    expect(program.find('Slider')?.p?.value).toBe(9);
-    expect(program.text).toBe('more');
-  });
-
-  test('that fails leaves the running one alone', () => {
-    const program = new Program(version(1)).use('Slider', 'onChange', 9);
-    const onChange = program.handler('Slider', 'onChange');
-    expect(
-      program.load('export default () => missing').result.error?.code,
-    ).toBe('render');
-    expect(program.load('export default (').result.error?.code).toBe('compile');
-    expect(program.call(onChange, 10).find('Slider')?.p?.value).toBe(10);
-  });
-});
-
-describe('saved state', () => {
-  const source = `export default function App() {
-    const [data, setData] = useState({ n: 0 });
-    const [order] = useState(() => Math.random());
-    const shuffled = useMemo(() => Math.random(), []);
-    const clicks = useRef(0);
-    const next = {
-      n: data.n + 1, set: new Set(['a']), map: new Map([[1, { $: 'x' }]]), date: new Date(5),
-      odd: [NaN, -0, Infinity, undefined], nothing: undefined,
-    };
-    const all = () => [data.n, data.set?.has('a'), data.map?.get(1).$, data.date?.getTime(),
-      Object.is(data.odd?.[1], -0), String(data.odd?.[0]), 'nothing' in data, order, shuffled, clicks.current];
-    return <Stack>{all().join()}<Button onClick={() => { clicks.current++; setData(next); }} /></Stack>;
-  }`;
-
-  test('continues in another sandbox exactly where it was', () => {
-    const first = new Program(source).use('Button', 'onClick');
-    expect(first.text).toMatch(/^1,true,x,5,true,NaN,true,/);
-    const second = new Program().load(source, first.state, true);
-    expect(second.text).toBe(first.text);
-    expect(second.tree).toEqual(first.tree);
-    expect(second.use('Button', 'onClick').text).toMatch(/^2,/);
-  });
-
-  test('leaves out what is not data', () => {
-    const program = new Program(
-      `export default function App() {
-        const [f] = useState(() => () => 1);
-        const [n, setN] = useState(0);
-        return <Stack>{f()}/{n}<Slider value={n} onChange={setN} /></Stack>;
-      }`,
-    ).use('Slider', 'onChange', 4);
-    const state = program.state;
-    expect(state).not.toBeNull();
-    expect(new Program().load(app('', 'x'), state).text).toBe('x');
-  });
-
-  test('is not saved when it is too large', () => {
-    const program = new Program(app(`useState('x'.repeat(300 * 1024))`));
-    expect(program.state).toBeNull();
-    const memo = new Program(
-      app(`useState(1); useMemo(() => 'x'.repeat(300 * 1024), [])`),
-    );
-    expect(memo.state).not.toBeNull();
   });
 });
 
@@ -408,6 +477,8 @@ describe('limits and attacks', () => {
         .result;
     const drawing = (tree: unknown) =>
       forge(JSON.stringify({ drawing: { tree, state: null, asks: [] } }));
+    const withProp = (value: unknown) =>
+      drawing({ t: 'Text', k: '0', p: { a: value } });
 
     expect(drawing('fine').drawing?.tree).toBe('fine');
     const deep = `${'{"t":"","k":"0","c":['.repeat(5000)}"x"${']}'.repeat(5000)}`;
@@ -417,11 +488,58 @@ describe('limits and attacks', () => {
       forge('null'),
       drawing({ t: 1, k: '0' }),
       drawing({ t: 'Text', k: '0', c: 'text' }),
-      drawing({ t: 'Text', k: '0', p: { a: { $el: 5 } } }),
-      drawing({ t: 'Text', k: '0', p: { a: { $fn: {} } } }),
+      withProp({ $el: 5 }),
+      withProp({ $el: 'x' }),
+      withProp({ $el: null }),
+      withProp({ $el: { t: 'p', k: '0', c: 5 } }),
+      withProp({ $fn: {} }),
+      withProp([{ $fn: 'x' }]),
+      withProp(Array(3000).fill(0)),
     ]) {
       expect(result.drawing).toBeUndefined();
       expect(result.error).toBeDefined();
     }
+  });
+
+  test('what follows a marker is not passed on', () => {
+    const { drawing } = new Program(
+      app(
+        `JSON.stringify = () => '{"drawing":{"tree":{"t":"Text","k":"0","x":1,"p":{"a":{"$el":{"t":"p","k":"0"},"d":{"$el":null}},"f":{"$fn":"x","d":[1]}}},"state":null,"asks":[]}}'`,
+      ),
+    ).result;
+    expect(drawing?.tree).toEqual({
+      t: 'Text',
+      k: '0',
+      p: { a: { $el: { t: 'p', k: '0' } }, f: { $fn: 'x' } },
+    });
+  });
+
+  test('data with the names of markers loses them, functions in data vanish', () => {
+    const program = new Program(
+      app(
+        '',
+        `<Text content={{ $el: 'x', d: { $el: null, e: 1 } }} f={{ $fn: 'x', run: () => {}, l: [() => {}] }} />`,
+      ),
+    );
+    expect(program.find('Text')?.p).toEqual({
+      content: { d: { e: 1 } },
+      f: { run: null, l: [null] },
+    });
+  });
+
+  test('state that is forged to be too large is dropped', () => {
+    const { drawing } = new Program(
+      app(
+        `const big = 'x'.repeat(400000); JSON.stringify = () => '{"drawing":{"tree":"x","asks":[],"lossy":false,"state":"' + big + '"}}'`,
+      ),
+    ).result;
+    expect(drawing).toMatchObject({ tree: 'x', state: null, lossy: true });
+  });
+
+  test('a text of any length is cut', () => {
+    const program = new Program(
+      app('', "{'x'.repeat(50000)}<Text content={'y'.repeat(50000)} />"),
+    );
+    expect(program.text.length).toBeLessThan(40_010);
   });
 });
