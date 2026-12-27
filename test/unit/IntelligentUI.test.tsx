@@ -142,6 +142,10 @@ const show = (source: string, streaming = false) => {
   };
 };
 
+// Errors are reported from an effect, just after what comes with them is shown.
+const reports = (...list: string[]) =>
+  waitFor(() => expect(errors).toEqual(list));
+
 const quiet = () => act(() => new Promise((done) => setTimeout(done, 150)));
 
 const app = (jsx: string, before = '') =>
@@ -305,7 +309,7 @@ describe('another source in the same place', () => {
   test('works after a source that could not be drawn', async () => {
     const view = show('nonsense');
     await view.shows('failed');
-    expect(errors).toHaveLength(1);
+    await waitFor(() => expect(errors).toHaveLength(1));
     view.update(counter);
     await view.shows('n0add');
     expect(errors).toHaveLength(1);
@@ -318,7 +322,7 @@ describe('another source in the same place', () => {
     };
     const view = show(app('<Text content="one" />'));
     await view.shows('failed');
-    expect(errors).toEqual(['sandbox offline']);
+    await reports('sandbox offline');
     props.createWorker = createWorker;
     view.update(counter);
     await view.shows('n0add');
@@ -338,7 +342,7 @@ describe('a component that crashes', () => {
     await view.shows('n1add');
     fireEvent.click(screen.getByText('add'));
     await view.shows('wholen2add');
-    expect(errors).toEqual(['render <Fragile> broken']);
+    await reports('render <Fragile> broken');
   });
 
   test('is reported once, and not before the reply is finished', async () => {
@@ -401,7 +405,7 @@ test('what is too much is left out from the end', async () => {
     ),
   );
   await view.shows('60003900');
-  expect(errors).toEqual(['render <Text> There is too much to draw']);
+  await reports('render <Text> There is too much to draw');
 });
 
 describe('inside the page', () => {
