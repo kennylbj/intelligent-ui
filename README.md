@@ -24,18 +24,20 @@ Put the text of `@kennylbj/intelligent-ui/guide` into the system prompt. It teac
 
 While `source` only gets longer, the UI keeps what the user has typed and chosen. Any other source starts a new UI.
 
+A reply that was stopped halfway has no finished program. Pass `autoclose(code) ?? code`, with `autoclose` from `@kennylbj/intelligent-ui`, to keep what there is of the UI.
+
 `onAsk` is called when the user clicks a button that suggests a next message. Let the user see and send it; a program should never send messages by itself.
 
 ## Entry points
 
-| Import                                            | Holds                                           | Needs                   |
-| ------------------------------------------------- | ----------------------------------------------- | ----------------------- |
-| `@kennylbj/intelligent-ui`                        | Component descriptions and the guide builder    | –                       |
-| `@kennylbj/intelligent-ui/react`                  | `<IntelligentUI>`                               | React 19                |
-| `@kennylbj/intelligent-ui/antd`                   | 18 Ant Design components, together as `antdKit` | React 19, antd, echarts |
-| `@kennylbj/intelligent-ui/guide`, `…/guide.zh.md` | The guide for the model                         | –                       |
-| `@kennylbj/intelligent-ui/kit`                    | Helpers for making your own component set       | React 19                |
-| `@kennylbj/intelligent-ui/worker.js`              | The sandbox                                     | –                       |
+| Import                                            | Holds                                              | Needs                   |
+| ------------------------------------------------- | -------------------------------------------------- | ----------------------- |
+| `@kennylbj/intelligent-ui`                        | Component descriptions, guide builder, `autoclose` | –                       |
+| `@kennylbj/intelligent-ui/react`                  | `<IntelligentUI>`                                  | React 19                |
+| `@kennylbj/intelligent-ui/antd`                   | 18 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
+| `@kennylbj/intelligent-ui/guide`, `…/guide.zh.md` | The guide for the model                            | –                       |
+| `@kennylbj/intelligent-ui/kit`                    | Helpers for making your own component set          | React 19                |
+| `@kennylbj/intelligent-ui/worker.js`              | The sandbox                                        | –                       |
 
 ## The Worker
 
