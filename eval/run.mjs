@@ -17,13 +17,20 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { requests } from './requests/zh.mjs';
 
-const { EVAL_URL, EVAL_KEY, EVAL_MODEL, EVAL_BODY, EVAL_PROMPT, EVAL_JOBS } =
-  process.env;
+const { EVAL_URL, EVAL_MODEL, EVAL_BODY, EVAL_PROMPT, EVAL_JOBS } = process.env;
+// A line break at the end of a key would end up in an error message.
+const EVAL_KEY = process.env.EVAL_KEY?.trim();
 const [name, only] = process.argv.slice(2);
 if (!name || !EVAL_URL || !EVAL_MODEL) {
   console.error('Give a name for the run, EVAL_URL and EVAL_MODEL.');
   process.exit(1);
 }
+
+/** An error for the terminal, without the key and what an address may hold. */
+const printable = (text) =>
+  (EVAL_KEY ? text.replaceAll(EVAL_KEY, '***') : text)
+    .replace(/\/\/[^/\s@]*@/g, '//***@')
+    .replace(/\p{C}+/gu, ' ');
 
 const TRIES = 3;
 const TIMEOUT = 180_000;
@@ -132,7 +139,7 @@ const work = async () => {
         await chat(chain);
         break;
       } catch (error) {
-        console.error(`${chain[0].id}, try ${i}: ${error.message}`);
+        console.error(`${chain[0].id}, try ${i}: ${printable(error.message)}`);
         if (i === TRIES) failed++;
         else await new Promise((resolve) => setTimeout(resolve, 4000 * i));
       }

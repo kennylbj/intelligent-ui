@@ -10,6 +10,8 @@ import { judge } from './judge.mjs';
 import { requests } from './requests/zh.mjs';
 
 const PASS = 0.95;
+/** Milliseconds for one reply. A reply may hang its page on purpose. */
+const TIMEOUT = 60_000;
 const here = import.meta.dirname;
 const names = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const shots = process.argv.includes('--shots');
@@ -25,6 +27,24 @@ const browser = await chromium.launch();
 const byId = new Map(requests.map((request) => [request.id, request]));
 let good = true;
 
+/** Replies come from a model: they must not control the terminal. */
+const printable = (text) => text.replace(/\p{C}+/gu, ' ');
+
+/** What `judge` says, or that it took too long. */
+const judgeInTime = async (page, ...args) => {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(['took too long']), TIMEOUT);
+  });
+  const judged = (async () => {
+    await page.goto(url);
+    return judge(page, ...args);
+  })().catch((error) => [`the check failed: ${error.message.slice(0, 200)}`]);
+  const faults = await Promise.race([judged, late]);
+  clearTimeout(timer);
+  return faults;
+};
+
 for (const name of names) {
   const folder = path.join(here, 'results', name);
   if (shots) mkdirSync(path.join(folder, 'shots'), { recursive: true });
@@ -37,21 +57,17 @@ for (const name of names) {
 
   const work = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
-      const page = await browser.newPage({
+      const context = await browser.newContext({
         viewport: { width: 800, height: 900 },
       });
+      const page = await context.newPage();
       const file = path.join(folder, `${id}.json`);
       const { reply, usage, ms } = JSON.parse(readFileSync(file, 'utf8'));
       const shot = shots && path.join(folder, 'shots', `${id}.png`);
-      let faults;
-      try {
-        await page.goto(url);
-        faults = await judge(page, byId.get(id), reply, shot);
-      } catch (error) {
-        faults = [`the check failed: ${error.message.slice(0, 200)}`];
-      }
+      const faults = await judgeInTime(page, byId.get(id), reply, shot);
       results.push({ id, faults, ms, tokens: usage?.completion_tokens });
-      await page.close();
+      // A page that hangs may never close. The browser ends it at the end.
+      void context.close().catch(() => {});
     }
   };
   await Promise.all(Array.from({ length: 6 }, work));
@@ -77,7 +93,8 @@ for (const name of names) {
       (missing > 0 ? `, ${missing} replies missing` : ''),
   );
   for (const { id, faults } of results) {
-    if (faults.length > 0) console.log(`  ${id}: ${faults.join('; ')}`);
+    if (faults.length > 0)
+      console.log(`  ${id}: ${printable(faults.join('; '))}`);
   }
   good &&= missing === 0 && uis >= PASS * uiCount && plain === plainCount;
 }
