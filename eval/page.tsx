@@ -103,6 +103,12 @@ const settle = async () => {
   }
 };
 
+/**
+ * Letters to compare. Some patterns take quadratic time, and they run outside
+ * the browser, where nothing could stop them.
+ */
+const MOST = 20_000;
+
 /** The texts on screen, piece by piece. */
 const texts = (hidden: boolean): string[] => {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
@@ -147,8 +153,8 @@ const press = async (label: RegExp, value: string): Promise<string | null> => {
 
 const page = {
   read: () => ({
-    all: texts(true).join(' '),
-    visible: texts(false).join(' '),
+    all: texts(true).join(' ').slice(0, MOST),
+    visible: texts(false).join(' ').slice(0, MOST),
     pieces: texts(false),
     rows: [...box.querySelectorAll('tbody tr:not([aria-hidden])')].map(
       (row) => row.textContent ?? '',

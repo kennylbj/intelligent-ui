@@ -29,7 +29,7 @@ if (!name || !EVAL_URL || !EVAL_MODEL) {
 /** An error for the terminal, without the key and what an address may hold. */
 const printable = (text) =>
   (EVAL_KEY ? text.replaceAll(EVAL_KEY, '***') : text)
-    .replace(/\/\/[^/\s@]*@/g, '//***@')
+    .replace(/\/\/[^/\s]*@/g, '//***@')
     .replace(/\p{C}+/gu, ' ');
 
 const TRIES = 3;
@@ -55,12 +55,15 @@ if (unknown.length > 0) {
 const folder = path.resolve(import.meta.dirname, 'results', name);
 mkdirSync(folder, { recursive: true });
 
+const hash = (text) => createHash('sha256').update(text).digest('hex');
+
 // Replies of another model, or to another guide, would be judged as if they
 // were of this run.
 const run = JSON.stringify({
   model: EVAL_MODEL,
-  body: EVAL_BODY,
-  prompt: createHash('sha256').update(system).digest('hex'),
+  // Some gateways take a key in the body.
+  body: hash(EVAL_BODY ?? ''),
+  prompt: hash(system),
 });
 const runFile = path.join(folder, 'run.json');
 if (existsSync(runFile) && readFileSync(runFile, 'utf8') !== run) {

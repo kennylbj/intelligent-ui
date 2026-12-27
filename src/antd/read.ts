@@ -1,4 +1,5 @@
-import { isValidElement, type ReactNode } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
+import { cutText } from '../core/text.js';
 import type { PropsOf } from '../kit/defineKit.js';
 import { text } from './locale/zh/text.js';
 import { MOST } from './sizes.js';
@@ -74,16 +75,31 @@ export const toNode = (value: unknown): ReactNode => {
   }
   if (isValidElement(value)) return value;
   if (Array.isArray(value)) {
-    return value.some((item) => isValidElement(item))
-      ? value
+    return hasElement(value)
+      ? Children.toArray(value.map(toItem))
       : value.map((item) => toPlain(toNode(item))).join(', ');
   }
   return toPlain(value);
 };
 
+const hasElement = (value: unknown): boolean =>
+  isValidElement(value) || (Array.isArray(value) && value.some(hasElement));
+
+/** A part of a list with elements, such as the tags and words in a cell. */
+const toItem = (value: unknown): ReactNode => {
+  if (isValidElement(value)) return value;
+  if (Array.isArray(value)) return value.map(toItem);
+  // As in React, nothing is drawn for `isLate && <Tag />`.
+  if (value === null || typeof value === 'boolean') return null;
+  return toPlain(toNode(value));
+};
+
 /** Text that is optional, or given as children by mistake. */
-export const toText = (value: unknown, children?: ReactNode): ReactNode =>
-  value === undefined || value === null ? children : toNode(value);
+export const toText = (value: unknown, children?: ReactNode): ReactNode => {
+  if (value === undefined || value === null) return children;
+  const node = toNode(value);
+  return typeof node === 'string' ? cutText(node) : node;
+};
 
 /** The page lays out every letter, so texts in small places are kept short. */
 const cut = (value: ReactNode, length: number): ReactNode =>
@@ -96,8 +112,17 @@ export const toLabel = (value: unknown, children?: ReactNode): ReactNode =>
   cut(toText(value, children), MOST.label);
 
 /** What a table shows in one cell. */
-export const toCell = (value: unknown, most: number = MOST.cell): ReactNode =>
-  cut(toNode(value), most);
+export const toCell = (value: unknown, most: number = MOST.cell): ReactNode => {
+  const node = toNode(value);
+  if (!Array.isArray(node)) return cut(node, most);
+  let left = most;
+  return node.map((item) => {
+    if (typeof item !== 'string') return item;
+    const room = left;
+    left -= item.length;
+    return room > 0 ? cut(item, room) : null;
+  });
+};
 
 export const oneOf = <Word extends string>(
   value: unknown,

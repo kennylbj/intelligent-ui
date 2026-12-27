@@ -1,4 +1,5 @@
 import { LIMITS } from '../core/limits.js';
+import { lettersIn } from '../core/text.js';
 import type { SizeOf } from '../kit/defineKit.js';
 import { toList } from './read.js';
 
@@ -20,30 +21,31 @@ export const MOST = {
   marks: 5000,
 } as const;
 
-/** Characters in the data, with no more than `most` of each text. */
-const lengthOf = (value: unknown, most: number): number => {
-  if (typeof value === 'string') return Math.min(value.length, most);
-  if (typeof value !== 'object' || value === null || '$el' in value) return 0;
-  return Object.values(value).reduce(
-    (sum: number, item) => sum + lengthOf(item, most),
-    0,
-  );
-};
-const sizedText = (value: unknown, most: number) =>
-  lengthOf(value, most) / LIMITS.sizedText;
+/** The text in the fields of a list. Elements in them count when drawn. */
+const sizedText = (list: unknown[]) =>
+  list
+    .flatMap((item) => Object.values(item ?? {}))
+    .map((field) =>
+      Math.min(
+        MOST.cell,
+        lettersIn(field, () => 0),
+      ),
+    )
+    .reduce((sum, letters) => sum + letters, 0) / LIMITS.sizedText;
 
 const count = (value: unknown, most: number) => toList(value, most).length;
 
 /** Components that draw much from little data. */
 export const sizes = {
+  // A cell is two elements.
   Table: ({ columns, rows }) =>
     10 +
-    count(columns, MOST.columns) * (1 + count(rows, MOST.rows)) +
-    sizedText(toList(rows, MOST.rows), MOST.cell),
+    2 * count(columns, MOST.columns) * (1 + count(rows, MOST.rows)) +
+    sizedText(toList(rows, MOST.rows)),
   Steps: ({ items }) =>
-    10 +
-    3 * count(items, MOST.steps) +
-    sizedText(toList(items, MOST.steps), MOST.cell),
+    10 + 3 * count(items, MOST.steps) + sizedText(toList(items, MOST.steps)),
+  // The options are drawn when it opens, and only those in view.
+  Select: () => LIMITS.defaultSize,
   // A canvas takes about a megabyte of memory, or several on a sharp screen.
   Chart: ({ data, y }) => {
     const marks = count(data, MOST.points) * (count(y, MOST.series) || 1);

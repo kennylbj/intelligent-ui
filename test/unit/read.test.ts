@@ -1,5 +1,13 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { toFigure, toNode, toTone } from '../../src/antd/read.js';
+import {
+  toCell,
+  toFigure,
+  toNode,
+  toText,
+  toTone,
+} from '../../src/antd/read.js';
 
 test.each([
   [19.9 * 3, '59.70'],
@@ -30,6 +38,30 @@ test.each([
 test('a value that is not a number is not shown as one', () => {
   expect(toNode(0 / 0)).toBe('\u2014');
   expect(toNode(12.34567)).toBe(12.3457);
+});
+
+test('a list is read with its elements, and without what React leaves out', () => {
+  const b = (text: string) => createElement('b', { key: 'same' }, text);
+  const list = [b('1'), null, false, 2, [b('3'), [b('4')]], { a: 5 }];
+  expect(renderToStaticMarkup(toNode(list))).toBe(
+    '<b>1</b>2<b>3</b><b>4</b>{&quot;a&quot;:5}',
+  );
+  expect(toNode([1, 'x', null])).toBe('1, x, \u2014');
+});
+
+test('the texts of a list share the room of one', () => {
+  const b = createElement('b', { key: 'b' }, 'x');
+  const words = ['a'.repeat(300), b, 'c'.repeat(300), 'd'.repeat(300)];
+  expect(renderToStaticMarkup(toCell(words))).toBe(
+    `${'a'.repeat(300)}<b>x</b>${'c'.repeat(200)}\u2026`,
+  );
+  expect(toCell(['a'.repeat(300), 'b'.repeat(300)])).toHaveLength(501);
+});
+
+test('texts that are joined are cut again', () => {
+  const words = Array(30).fill('a'.repeat(1000));
+  expect(toText({ words })).toHaveLength(1001);
+  expect(toText(words)).toHaveLength(20_001);
 });
 
 test.each([

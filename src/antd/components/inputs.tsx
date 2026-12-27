@@ -11,9 +11,11 @@ import {
   theme,
 } from 'antd';
 import { type ReactNode, useId, useState } from 'react';
+import { cutText } from '../../core/text.js';
 import { useDraft } from '../../kit/useDraft.js';
 import { text } from '../locale/zh/text.js';
 import { type Props, toLabel, toList, toNumber, toPlain } from '../read.js';
+import { MOST } from '../sizes.js';
 import { useButtonAlign } from './layout.js';
 
 const WRAP = { whiteSpace: 'normal' } as const;
@@ -128,12 +130,13 @@ export const Select = ({
         : { value: option, label: toLabel(option) },
   );
   // The program may hold 10 where its option says '10'.
-  const chosen = choices.find((item) => toPlain(item.value) === toPlain(shown));
+  const wanted = toPlain(shown);
+  const chosen = choices.find((item) => toPlain(item.value) === wanted);
   return (
     <Field id={id} label={toLabel(label)}>
       <AntSelect
         id={id}
-        value={chosen ? chosen.value : shown}
+        value={chosen ? chosen.value : wanted.slice(0, MOST.label) || undefined}
         onChange={(next) => send(next)}
         options={choices}
         // Long answers are read, not guessed from their first words.
@@ -173,7 +176,7 @@ export const Checkbox = ({ label, value, onChange }: Props<'Checkbox'>) => {
 export const TextInput = (props: Props<'TextInput'>) => {
   const { label, value, placeholder, onChange } = props;
   const id = useId();
-  const [shown, send] = useDraft(toPlain(value), onChange);
+  const [shown, send] = useDraft(cutText(toPlain(value)), onChange);
   return (
     <Field id={id} label={toLabel(label)}>
       <Input

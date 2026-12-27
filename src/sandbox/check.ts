@@ -6,7 +6,7 @@ import type {
   Node,
   Value,
 } from '../core/protocol.js';
-import { visibleText } from '../core/text.js';
+import { cutText, visibleText } from '../core/text.js';
 
 /*
  * A program shares its realm with the guest runtime and can make it return
@@ -38,20 +38,6 @@ function tooLarge(what: string): never {
   throw new CheckError(`The drawing has too many ${what}`);
 }
 
-/** Text that no line can break in: no spaces, and nothing from East Asia. */
-const WORD = /[^\s\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\ufe30-\uffef]+/g;
-
-const shorten = (text: string, length: number): string =>
-  text.length > length ? `${text.slice(0, length)}\u2026` : text;
-
-const cut = (text: string): string =>
-  text.length > LIMITS.word
-    ? shorten(
-        text.replace(WORD, (word) => shorten(word, LIMITS.word)),
-        LIMITS.text,
-      )
-    : text;
-
 const readTree = (tree: unknown): Node => {
   let nodes = 0;
   let components = 0;
@@ -59,7 +45,7 @@ const readTree = (tree: unknown): Node => {
 
   const readNode = (node: unknown, level: number): Node => {
     if (++nodes > LIMITS.nodes + 1) tooLarge('elements');
-    if (typeof node === 'string') return cut(node);
+    if (typeof node === 'string') return cutText(node);
     return readElement(node, level);
   };
 
@@ -105,7 +91,7 @@ const readTree = (tree: unknown): Node => {
     if (++values > MAX_VALUES) tooLarge('values');
     switch (typeof value) {
       case 'string':
-        return cut(value);
+        return cutText(value);
       case 'number':
       case 'boolean':
         return value;

@@ -14,6 +14,7 @@ import {
   type PropKind,
   propKinds,
 } from '../core/spec.js';
+import { cutText, lettersIn } from '../core/text.js';
 import type { Kit } from '../kit/defineKit.js';
 
 export interface Target {
@@ -131,10 +132,13 @@ const TooMuch = ({
   return null;
 };
 
-/** The text of a node, for places that take nothing else. */
-const wordsOf = (node: Node): string => {
-  if (typeof node === 'string') return node;
-  return node.t === 'br' ? '\n' : (node.c ?? []).map(wordsOf).join('');
+/** The text of nodes, for places that take nothing else. */
+const textOf = (nodes: readonly Node[]): string => {
+  const read = (node: Node): string => {
+    if (typeof node === 'string') return node;
+    return node.t === 'br' ? '\n' : (node.c ?? []).map(read).join('');
+  };
+  return cutText(nodes.map(read).join(''));
 };
 
 /** Data for a component. Nothing in it can run. */
@@ -177,7 +181,7 @@ const readProp = (
     // An element is only drawn where a component expects one. Each place that
     // draws elements multiplies what a short program can put on the page.
     return readData(value, name, (element, key) =>
-      kind === 'rows' ? drawNode(element, key, pass) : wordsOf(element),
+      kind === 'rows' ? drawNode(element, key, pass) : textOf([element]),
     );
   }
   if (typeof handler !== 'string') return undefined;
@@ -201,9 +205,9 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
       <TooMuch key={key} name={name} onCrash={pass.onCrash} />
     ) : null;
   };
-  const sizeOf = (text: string) => text.length / LIMITS.sizedText;
-
-  if (typeof node === 'string') return take(sizeOf(node), 'text') ?? node;
+  if (typeof node === 'string') {
+    return take(node.length / LIMITS.sizedText, 'text') ?? node;
+  }
   const { t: type, p: props = {}, c: nodes = [] } = node;
   const drawChildren = () =>
     nodes.map((child) =>
@@ -219,12 +223,17 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   const known = lookUp(kit.spec, type);
   if (!known) return createElement(Fragment, { key }, ...drawChildren());
 
-  const texts = Object.values(props).filter((prop) => typeof prop === 'string');
-  const size = texts.reduce(
-    (sum, text) => sum + sizeOf(text),
-    kit.sizes[type]?.(props) ?? LIMITS.defaultSize,
-  );
-  const end = take(size, type);
+  // Some programs write a text between the tags that belongs into a prop.
+  const text = known.nests ? '' : textOf(nodes);
+  // A component shows no more than one text of each prop. The kit knows better
+  // what becomes of the data of some.
+  const sizeOf = kit.sizes[type];
+  const letters = Object.values(props)
+    .filter((prop) => !sizeOf || typeof prop === 'string')
+    .map((prop) => lettersIn(prop, (el) => textOf([el as Element]).length))
+    .reduce((sum, some) => sum + Math.min(some, LIMITS.text), text.length);
+  const size = sizeOf?.(props) ?? LIMITS.defaultSize;
+  const end = take(size + letters / LIMITS.sizedText, type);
   if (end) return end;
 
   const given: Record<string, unknown> = {};
@@ -234,8 +243,7 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
       if (value !== undefined) given[name] = value;
     }
   }
-  // Some programs write a text between the tags that belongs into a prop.
-  const children = known.nests ? drawChildren() : nodes.map(wordsOf);
+  const children = known.nests ? drawChildren() : text ? [text] : [];
   return (
     <Boundary key={key} name={type} onCrash={onCrash}>
       {createElement(

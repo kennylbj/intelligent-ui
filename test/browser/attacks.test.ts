@@ -1,5 +1,8 @@
 import { app, expect, Sandbox, test } from './helpers.js';
 
+const many = (count: number, jsx: string) =>
+  `{Array.from({ length: ${count} }, (_, i) => ${jsx})}`;
+
 const loop = 'while (true) {}';
 const memory = `const a = []; while (true) a.push(new Array(1e5).fill('x'))`;
 const growing = `let s = 'x'; while (true) s += s`;
@@ -171,8 +174,6 @@ test('data that looks like something else is only data', async ({
 });
 
 test.describe('a short program can not fill the page', () => {
-  const many = (count: number, jsx: string) =>
-    `{Array.from({ length: ${count} }, (_, i) => ${jsx})}`;
   const wide = `<Table columns={Array(2000).fill({ key: 'a', title: 't' })} rows={Array(15).fill({ a: 'x '.repeat(9000) })} />`;
 
   for (const [name, jsx, elements, characters] of [
@@ -323,6 +324,76 @@ test.describe('long texts are drawn in time', () => {
       );
     });
   }
+
+  // Each text is short enough by itself. What a component makes of them has to
+  // be cut again, and to count.
+  const word = `'\\u0915\\u094d\\u0937\\u093f'.repeat(250)`;
+  for (const [name, jsx, most] of [
+    [
+      'in an element as text',
+      `<Text content={<b>{Array(200).fill(${word})}</b>} />`,
+      2000,
+    ],
+    ['between the tags', `<Text>{Array(200).fill(${word})}</Text>`, 2000],
+    ['in a list', `<Text content={Array(200).fill(${word} + ' ')} />`, 21_000],
+    [
+      'in a list with an element, in a cell',
+      `<Table columns={['a']} rows={[[[<b key="b">a</b>, ...Array(200).fill(${word})]]]} />`,
+      2000,
+    ],
+    [
+      'in the name of a field',
+      `<Text content={{ [${word}.repeat(100)]: 1 }} />`,
+      2000,
+    ],
+    [
+      'in many lists',
+      many(20, `<Text key={i} content={Array(50).fill(${word} + ' ')} />`),
+      110_000,
+    ],
+  ] as const) {
+    test(name, async ({ sandbox }) => {
+      await sandbox.show(app(`<Text content="top" />${jsx}`));
+      await expect(sandbox.ui).toContainText('top');
+      const length = await sandbox.ui.evaluate((ui) => ui.textContent?.length);
+      expect(length).toBeGreaterThan(400);
+      expect(length).toBeLessThan(most);
+    });
+  }
+});
+
+test('a large value is looked up in time', async ({ sandbox }) => {
+  const rows =
+    'Array.from({ length: 1000 }, () => Array.from({ length: 190 }, (_, i) => i))';
+  await sandbox.show(
+    app(
+      `<Text content="top" /><Select label="l" value={v} options={Array.from({ length: 1500 }, (_, i) => i)} onChange={() => {}} />`,
+      `const v = ${rows}`,
+    ),
+  );
+  await expect(sandbox.ui).toContainText('top');
+  await expect(sandbox.ui.locator('.ant-select')).toHaveCount(1);
+});
+
+// A pie draws its names around it if there is room, and else below it. If that
+// made it lower, the scroll bar of the page could go, the names move back, the
+// scroll bar return, and so on.
+test('a pie is not lower with its names below', async ({ sandbox }) => {
+  const heightOf = async (name: string) => {
+    await sandbox.show(
+      app(
+        `<Chart type="pie" x="a" y="b" data={[{ a: '${name}', b: 1 }, { a: 'x', b: 2 }]} />`,
+      ),
+    );
+    await expect(sandbox.ui.locator('canvas')).toHaveCount(1);
+    await sandbox.page.waitForTimeout(200);
+    return sandbox.ui.evaluate((ui) => ui.getBoundingClientRect().height);
+  };
+  const around = await heightOf('short');
+  await expect(sandbox.ui).toHaveText('');
+  const below = await heightOf('W'.repeat(40));
+  await expect(sandbox.ui).toContainText('WWW');
+  expect(below).toBeGreaterThanOrEqual(around);
 });
 
 test.describe('charts in a wide table', () => {

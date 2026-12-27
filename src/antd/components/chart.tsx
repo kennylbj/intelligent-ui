@@ -127,7 +127,13 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   const style = useBlockStyle();
   if (isMissing) return <Nothing why={text.noChart} />;
   return (
-    <div style={{ ...style, maxWidth: WIDEST }}>
+    // Never lower than without the names below it: that would take away the
+    // scroll bar of the page, which gives a pie the room for names around it.
+    <Flex
+      vertical
+      justify="center"
+      style={{ ...style, maxWidth: WIDEST, minHeight: HEIGHT }}
+    >
       <div style={{ position: 'relative', height, minWidth: 160 }}>
         {/* Out of the flow: a canvas has a width of its own. A table would
             grow to it, the canvas follow, and so on. */}
@@ -138,7 +144,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
         />
       </div>
       {legend && <Legend items={legend} />}
-    </div>
+    </Flex>
   );
 };
 

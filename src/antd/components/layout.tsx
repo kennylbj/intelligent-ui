@@ -103,9 +103,10 @@ export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
       });
   }, []);
 
+  const name = toPlain(wanted);
   const active = (
     tabs.find((tab) =>
-      wanted === undefined ? tab.id === chosen : tab.value === toPlain(wanted),
+      wanted === undefined ? tab.id === chosen : tab.value === name,
     ) ?? tabs[0]
   )?.id;
   const context = useMemo(() => ({ active, add }), [active, add]);
