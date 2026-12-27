@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+*.log
+*.tgz
+.DS_Store
+.idea
+.vscode
+.claude
+.codex
+test-results
+playwright-report
+/playground/dist
+/eval/results

@@ -1,0 +1,14 @@
+{
+  "name": "consumer-ts-node10",
+  "private": true,
+  "scripts": {
+    "check": "tsc -p . && node out/index.js"
+  },
+  "dependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "~5.9.0"
+  }
+}

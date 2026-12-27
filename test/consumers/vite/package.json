@@ -1,0 +1,18 @@
+{
+  "name": "consumer-vite",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit && vite build && node check.mjs"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^7.0.0",
+    "vite": "^8.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "consumer-jest-cjs",
+  "private": true,
+  "scripts": {
+    "check": "jest"
+  },
+  "dependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "jest": "^30.0.0"
+  }
+}

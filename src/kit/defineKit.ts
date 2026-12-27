@@ -1,0 +1,72 @@
+import type { ComponentType, ReactNode } from 'react';
+import type { ComponentSpec, KitSpec } from '../core/spec.js';
+
+type Row = Record<string, any>;
+
+type Words<S> = S extends `"${infer A}"|${infer Rest}`
+  ? A | Words<Rest>
+  : S extends `"${infer A}"`
+    ? A
+    : never;
+
+interface Named {
+  string: string;
+  number: number;
+  boolean: boolean;
+  'number|string': number | string;
+  'string[]': string[];
+  'object[]': Row[];
+  '{key,title}[]': { key: string; title: string }[];
+  '{value,label}[]': { value: string; label: string }[];
+  '{title,description?}[]': { title: string; description?: string }[];
+  action: () => void;
+  children: ReactNode;
+}
+
+type TypeOf<S> = S extends keyof Named
+  ? Named[S]
+  : S extends `bind:${infer B}`
+    ? TypeOf<B>
+    : Words<S>;
+
+type Required<S> = S extends `${string}?` | 'children' ? false : true;
+type Bare<S> = S extends `${infer B}?` ? B : S;
+
+type Declared<P> = {
+  [K in keyof P as Required<P[K]> extends true ? K : never]: TypeOf<P[K]>;
+} & {
+  [K in keyof P as Required<P[K]> extends true ? never : K]?: TypeOf<
+    Bare<P[K]>
+  >;
+};
+
+type Bound<P> = {
+  [K in keyof P]: P[K] extends `bind:${string}` ? TypeOf<Bare<P[K]>> : never;
+}[keyof P];
+
+type Change<P> = [Bound<P>] extends [never]
+  ? unknown
+  : { onChange: (value: Bound<P>) => void };
+
+/** The React props that a component description stands for. */
+export type PropsOf<C extends ComponentSpec> = Declared<C['props']> &
+  Change<C['props']> &
+  (C extends { accepts: infer A } ? Partial<Declared<A> & Change<A>> : unknown);
+
+export interface Kit {
+  readonly spec: KitSpec;
+  readonly components: Readonly<Record<string, ComponentType<any>>>;
+}
+
+export interface TypedKit<S extends KitSpec> extends Kit {
+  readonly spec: S;
+  readonly components: {
+    readonly [K in keyof S]: ComponentType<PropsOf<S[K]>>;
+  };
+}
+
+/** Joins component descriptions with the React components that draw them. */
+export const defineKit = <const S extends KitSpec>(
+  spec: S,
+  components: { readonly [K in keyof S]: ComponentType<PropsOf<S[K]>> },
+): TypedKit<S> => ({ spec, components });
