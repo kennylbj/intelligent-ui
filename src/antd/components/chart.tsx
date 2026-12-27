@@ -1,7 +1,12 @@
 import { Empty, theme } from 'antd';
 import type { ECharts } from 'echarts';
 import { useEffect, useRef, useState } from 'react';
-import { type ChartData, chartOption, readChart } from '../chartOption.js';
+import {
+  type ChartData,
+  chartOption,
+  type Measure,
+  readChart,
+} from '../chartOption.js';
 import type { Props } from '../read.js';
 import { useBlockStyle } from './layout.js';
 
@@ -12,6 +17,13 @@ const isDark = (color: string): boolean => {
   const [, r = 'ff', g = 'ff', b = 'ff'] = /^#(..)(..)(..)/.exec(color) ?? [];
   const light = [r, g, b].map((part) => Number.parseInt(part, 16));
   return light.reduce((sum, part) => sum + part, 0) < 3 * 128;
+};
+
+/** Measures text in the size that ECharts uses. */
+const measureIn = (font: string): Measure => {
+  const context = document.createElement('canvas').getContext('2d');
+  if (context) context.font = `12px ${font}`;
+  return (text) => context?.measureText(text).width ?? 12 * text.length;
 };
 
 const Plot = ({ chart }: { chart: ChartData }) => {
@@ -62,6 +74,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
         font: token.fontFamily,
       },
       width,
+      measureIn(token.fontFamily),
     );
     plot.setOption(option, { notMerge: true });
   }, [plot, data, width, token]);

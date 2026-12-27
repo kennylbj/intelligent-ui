@@ -30,6 +30,38 @@ const DARK = [
 
 const MAX_NAME = 50;
 
+/** Pixels below which a name on the axis is not worth breaking into lines. */
+const MIN_ROOM = 24;
+const MAX_LINES = 4;
+
+/** A pie narrower than this has its percentages below the names. */
+const NARROW = 480;
+
+export type Measure = (text: string) => number;
+
+/**
+ * Breaks a name into lines. ECharts can do that too, but version 6 guesses the
+ * widths on a slow computer, and then cuts off the last line.
+ */
+export const wrap = (name: string, room: number, measure: Measure): string => {
+  const fits = (text: string) => measure(text.trimEnd()) <= room;
+  const lines: string[] = [];
+  let line = '';
+  // Words stay whole if they can. Chinese may break after every character.
+  for (const word of name.match(/[\w.,%]+-?|./gsu) ?? []) {
+    for (const part of fits(word) ? [word] : word) {
+      if (line && !fits(line + part)) {
+        lines.push(line.trimEnd());
+        line = part.trimStart();
+      } else {
+        line += part;
+      }
+    }
+  }
+  if (lines.length < MAX_LINES) return [...lines, line].join('\n');
+  return `${lines.slice(0, MAX_LINES).join('\n')}\u2026`;
+};
+
 /** With more marks than this, values are left to the axis and the tooltip. */
 const MAX_LABELS = 12;
 
@@ -104,6 +136,7 @@ export const chartOption = (
   chart: ChartData,
   theme: ChartTheme,
   width: number,
+  measure: Measure,
 ): EChartsOption => {
   const { type, names, series, unit } = chart;
   // There are no more than eight hues that everyone can tell apart. Further
@@ -148,7 +181,10 @@ export const chartOption = (
           radius: ['40%', '65%'],
           data: slices(chart, hues.length),
           itemStyle: { borderColor: theme.surface, borderWidth: 2 },
-          label: { ...label, formatter: '{b} {d}%' },
+          label: {
+            ...label,
+            formatter: width < NARROW ? '{b}\n{d}%' : '{b} {d}%',
+          },
         },
       ],
     };
@@ -156,7 +192,11 @@ export const chartOption = (
 
   const legend = series.length > 1;
   const labelled = names.length * series.length <= MAX_LABELS;
-  const room = Math.max((width - 64) / Math.max(names.length, 1) - 8, 24);
+  const room = (width - 64) / names.length - 8;
+  const wrapped =
+    names.length <= MAX_LABELS && room >= MIN_ROOM
+      ? names.map((name) => wrap(name, room, measure))
+      : null;
   return {
     ...base,
     tooltip: {
@@ -179,10 +219,14 @@ export const chartOption = (
       data: names,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: theme.line } },
-      axisLabel:
-        names.length <= MAX_LABELS
-          ? { ...label, interval: 0, width: room, overflow: 'break' }
-          : { ...label, hideOverlap: true },
+      axisLabel: wrapped
+        ? {
+            ...label,
+            interval: 0,
+            lineHeight: 14,
+            formatter: (_: string, i: number) => wrapped[i] ?? '',
+          }
+        : { ...label, hideOverlap: true },
     },
     yAxis: {
       type: 'value',

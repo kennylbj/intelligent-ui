@@ -8,6 +8,7 @@ import {
   Input,
   InputNumber,
   Typography,
+  theme,
 } from 'antd';
 import { type ReactNode, useId, useState } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
@@ -157,13 +158,23 @@ export const TextInput = (props: Props<'TextInput'>) => {
 
 export const Button = (props: Props<'Button'>) => {
   const { label, primary, onClick, children } = props;
+  const { token } = theme.useToken();
   return (
     <AntButton
       type={primary ? 'primary' : 'default'}
       onClick={() => onClick?.()}
-      style={{ alignSelf: useButtonAlign(), maxWidth: '100%' }}
+      // A long label goes on in the next line.
+      style={{
+        alignSelf: useButtonAlign(),
+        maxWidth: '100%',
+        height: 'auto',
+        minHeight: token.controlHeight,
+        paddingBlock: token.paddingXXS,
+        whiteSpace: 'normal',
+      }}
     >
-      <Typography.Text ellipsis style={{ color: 'inherit' }}>
+      {/* A string or a span would get a space between two Chinese characters. */}
+      <Typography.Text style={{ color: 'inherit' }}>
         {toLabel(label, children)}
       </Typography.Text>
     </AntButton>

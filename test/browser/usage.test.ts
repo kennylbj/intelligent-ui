@@ -173,6 +173,34 @@ test.describe('a growing reply', () => {
   });
 });
 
+test('a button shows its whole label', async ({ sandbox }) => {
+  // Ant Design moves two Chinese characters apart.
+  await sandbox.show(
+    app(
+      `<Button label="\u8ba1\u7b97" onClick={() => {}} /><Button label="${'long label '.repeat(18)}" onClick={() => {}} />`,
+    ),
+  );
+  const buttons = sandbox.ui.getByRole('button');
+  await expect(buttons).toHaveCount(2);
+  await expect(buttons.first()).toHaveText('\u8ba1\u7b97');
+  const [short, long] = await buttons.evaluateAll((all) =>
+    all.map((button) => {
+      const text = button.firstElementChild as HTMLElement;
+      const [outer, inner] = [button, text].map((element) =>
+        element.getBoundingClientRect(),
+      ) as [DOMRect, DOMRect];
+      return {
+        height: outer.height,
+        isInside: inner.width <= outer.width && inner.height <= outer.height,
+        isCut: text.scrollWidth > text.clientWidth && text.clientWidth > 0,
+      };
+    }),
+  );
+  expect(short).toEqual({ height: 32, isInside: true, isCut: false });
+  expect(long).toMatchObject({ isInside: true, isCut: false });
+  expect(long?.height).toBeGreaterThan(50);
+});
+
 test('a chart on a hidden tab fills its place once it is shown', async ({
   sandbox,
 }) => {
