@@ -22,6 +22,8 @@ import { IntelligentUI } from '@kennylbj/intelligent-ui/react';
 
 Put the text of `@kennylbj/intelligent-ui/guide` into the system prompt. It teaches the model the format and the components. It is in Chinese, the language it was tested in.
 
+While `source` only gets longer, the UI keeps what the user has typed and chosen. Any other source starts a new UI.
+
 `onAsk` is called when the user clicks a button that suggests a next message. Let the user see and send it; a program should never send messages by itself.
 
 ## Entry points
@@ -37,11 +39,34 @@ Put the text of `@kennylbj/intelligent-ui/guide` into the system prompt. It teac
 
 ## The Worker
 
-Bundlers that understand `new Worker(new URL(…, import.meta.url))` find the Worker by themselves: Vite, webpack 5, Turbopack. For others, serve `worker.js` and pass `createWorker={() => new Worker('/path/to/worker.js')}`.
+Vite 8, webpack 5 and Turbopack find the Worker by themselves. In these cases, tell the package where it is:
+
+| Case                                     | What to do                                                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Vite 5 to 7                              | `import url from '@kennylbj/intelligent-ui/worker.js?url'` and `createWorker={() => new Worker(url)}`            |
+| Another bundler, or the CommonJS build   | Serve `worker.js` and pass `createWorker={() => new Worker('/path/to/worker.js')}`                               |
+| Scripts on another origin, such as a CDN | Browsers start Workers from the page's own origin only: serve `worker.js` there and pass `createWorker` as above |
+
+Pass `createWorker` in tests as well: there is no Worker in jsdom. Without a Worker that starts, the user sees the `fallback`.
 
 With a Content Security Policy, the page needs `worker-src` for the address of the Worker. The response with the Worker file needs `script-src 'wasm-unsafe-eval'` if it has a policy of its own. The page itself needs neither `unsafe-eval` nor `wasm-unsafe-eval`.
 
 Built for Chrome 105 and later.
+
+## Limits
+
+A program that goes over a limit stops, and `onError` hears about it.
+
+| What                                        | Limit             |
+| ------------------------------------------- | ----------------- |
+| Source                                      | 32,768 characters |
+| Time for one drawing or one click           | 0.3 s             |
+| Memory                                      | 32 MB             |
+| Components in one UI                        | 1,000             |
+| Elements and texts in one UI                | 5,000             |
+| UIs running at the same time, over the page | 6                 |
+
+The others wait or go to sleep with their state. Longer texts and lists are cut: texts at 20,000 characters, lists at 2,000 items, tables at 50 columns, a suggested message at 2,000 characters.
 
 ## Your own components
 
@@ -71,11 +96,27 @@ export const kit = defineKit(spec, {
 });
 
 export const guide = buildGuide(spec, {
-  text: 'You can use these components:\n{{components}}',
+  text: `To answer with an interactive UI, write a React component in a \`ui\` code block:
+
+\`\`\`ui
+export default function App() {
+  const [name, setName] = useState('');
+  return <Name label="Name" value={name} onChange={setName} />;
+}
+\`\`\`
+
+You can use these components, plain HTML tags for text, and React's hooks:
+{{components}}
+
+ask('…') in a click puts a text into the user's message box.`,
   nested: 'takes children',
   stop: '. ',
 });
 ```
+
+This is only the bare minimum. `src/antd/locale/zh/guide.md` is a guide that was tested with a real model.
+
+A component gets data and elements in its props. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays.
 
 Use `useDraft` in every field the user types in. The sandbox answers a few milliseconds after each key press, and without the hook letters typed in the middle of a text are lost.
 

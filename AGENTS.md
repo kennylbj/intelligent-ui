@@ -12,7 +12,7 @@ The package is private for now and may be open-sourced later. Write everything a
 
 ```bash
 pnpm install
-pnpm check              # Everything below except the consumer projects
+pnpm check              # Lint, English, types, unit tests, build, browser tests
 pnpm lint               # Biome
 pnpm format             # Biome with fixes
 pnpm check:english      # No Chinese outside the data folders
@@ -27,6 +27,7 @@ pnpm eval:check <name>  # Draw the replies, use them and compare with what is ex
 pnpm playground         # A local page for trying replies
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
 #                    pnpm playwright test usage -g "typing"
+# Record the text of a new reply: RECORD_TEXTS=1 pnpm playwright test replies
 # Once, for the browser tests: pnpm playwright install chromium --only-shell
 ```
 
@@ -54,12 +55,34 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 5. `drawNode` turns the tree into real React elements, with the components and props listed in the kit only.
 6. A handler is a path such as `0.2.1@onClick`. Using it sends a call to the Worker, which answers with the next drawing.
 
+### State
+
+- State belongs to a place in the tree and a component name, as in React. A longer version of the source goes on with it; `fresh` in a `load` message starts without.
+- Every drawing carries the state as text. A suspended UI goes on from there in another Worker, where the program runs again from the top. `state.ts` keeps shared references, and gives objects of the program (`const rows = […]`) back their identity.
+- A state that is too large or holds functions can't be saved in full (`lossy`). Such a UI is the last to lose its Worker.
+
+### Numbers and dates
+
+QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the browser, through two functions that pass numbers and short texts only. They are the only way out of the sandbox, so keep them that small.
+
 ### Security
 
 - The boundary is QuickJS plus `check.ts` in the Worker and `drawNode` on the page. The guest runtime runs in the same QuickJS as the program, which can change it at will. Never trust anything that comes out of it.
 - All limits are in `src/core/limits.ts`. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
-- `ask` reaches the host only in answer to a click, one text per click. The host decides what to do with it and must not send it unseen.
-- Components never put text into HTML, URLs or styles.
+- `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
+- Functions reach a component only as `action` or `change` props, never inside data. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
+- Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
+- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components.
+
+### Known limits
+
+Accepted, because they are rare and the finished reply is right or the error is shown:
+
+- `f(a < b, c > (d))` is read as a type argument, as TypeScript does.
+- While a reply grows, a main component that isn't exported yet shows the placeholder.
+- `let` variables outside of components start again when a suspended UI comes back.
+- After a suspension, a state that was changed no longer is the same object (`===`) as the constant it was made from, only its unchanged parts are.
+- A drawing close to the limit of components takes the page about a second.
 
 Rules for the entry points. Each one has broken a real project before:
 
@@ -72,15 +95,16 @@ Rules for the entry points. Each one has broken a real project before:
 
 ## Key Conventions
 
-- **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning.
-- **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React. When a change breaks one, fix the change and never the fixture.
+- **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all.
+- **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
 - **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
 - **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.
 - **Commit messages** follow conventional commits (`commitlint` with `@commitlint/config-conventional`). Do not add a `Co-Authored-By` trailer. Write the entire message (subject, body and any trailers) in English, with no Chinese characters: when a commit touches Chinese text, describe it in English instead of quoting it.
 - **TypeScript strict mode** is enabled. Relative imports end in `.js`.
-- **Node >= 22** is required.
+- **Node >= 22** is required for development, but not for using the package.
+- Every top-level call in `/antd` and `/kit` is marked `/* @__PURE__ */`, so that a bundle holds only the components it uses.
 - Keep code beside what uses it.
 - A field the user types in goes through `useDraft`. Read its comment before touching it.
 
