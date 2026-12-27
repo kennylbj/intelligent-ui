@@ -149,6 +149,97 @@ describe.each<[string, (program: Program, source: string) => Program]>([
     );
   });
 
+  test.each([
+    [
+      'a row',
+      `const ROWS = [{ n: 'a' }, { n: 'b' }];`,
+      `const [rows, set] = useState(ROWS)`,
+      `const next = [...rows]; next[1].n = 'X'; set(next);`,
+      `rows.map((r) => r.n).join('')`,
+      'aX',
+    ],
+    [
+      'a cell',
+      `const GRID = [['a', 'b'], ['c', 'd']];`,
+      `const [grid, set] = useState(GRID)`,
+      `const next = grid.slice(); next[0][1] = 'X'; set(next);`,
+      `grid.flat().join('')`,
+      'aXcd',
+    ],
+    [
+      'a field of a field',
+      `const FORM = { name: 'n', address: { city: 'old' } };`,
+      `const [form, set] = useState(FORM)`,
+      `const next = { ...form }; next.address.city = 'new'; set(next);`,
+      `form.name + form.address.city`,
+      'nnew',
+    ],
+    [
+      'the list itself',
+      `const ITEMS = ['a']; const NAMES = new Set(['p']); const DAY = new Date(0);`,
+      `const [items] = useState(ITEMS); const [names] = useState(NAMES); const [day] = useState(DAY); const [, set] = useState(0)`,
+      `items.push('b'); names.add('q'); day.setTime(5); set(1);`,
+      `[...items, ...names, day.getTime()].join('')`,
+      'abpq5',
+    ],
+    [
+      'something far below, with a way back',
+      `const TREE = { n: 'a', kids: [{ n: 'b', kids: [{ n: 'c', kids: [] }] }] }; TREE.kids[0].up = TREE;`,
+      `const [tree, set] = useState(TREE)`,
+      `tree.kids[0].kids[0].n = 'X'; set({ ...tree });`,
+      `tree.n + tree.kids[0].kids[0].n + tree.kids[0].up.kids[0].kids[0].n`,
+      'aXX',
+    ],
+  ])(
+    'a constant that was changed in place: %s',
+    (_, constants, hooks, change, shown, expected) => {
+      check(
+        `${constants} ${app(hooks, `{${shown}}<Button onClick={() => { ${change} }} />`)}`,
+        expected,
+      );
+    },
+  );
+
+  test('which entry of a Map or a Set was chosen', () => {
+    check(
+      `const BY_ID = new Map([['x', { n: 1 }], ['y', { n: 2 }]]); const ALL = new Set([{ n: 3 }, { n: 4 }]);
+       ${app(
+         'const [one, setOne] = useState(null); const [two, setTwo] = useState(null)',
+         `{[...BY_ID.values(), ...ALL].map((r) => r.n + (r === one || r === two ? '*' : ''))}
+          <Button onClick={() => { setOne(BY_ID.get('y')); setTwo([...ALL][0]); }} />`,
+       )}`,
+      '12*3*4',
+    );
+  });
+
+  test('the choice below a memo that can not be written down', () => {
+    check(
+      `const Orders = () => {
+         const [orders] = useState([{ n: 'o1' }, { n: 'o2' }, { n: 'o3' }]); const [current, setCurrent] = useState(null);
+         return <>{current?.n ?? 'none'}{orders.indexOf(current)}<Button onClick={() => setCurrent(orders[0])} /></>;
+       };
+       ${app(
+         `const [rows] = useState([{ n: 'a' }, { n: 'b' }]); const [q] = useState('');
+          const isMatch = useCallback((r) => r.n.includes(q), [q]);
+          const visible = useMemo(() => rows.filter(isMatch).map((r) => ({ r })), [rows, isMatch])`,
+         '{visible.length}<Orders />',
+       )}`,
+      '2o10',
+    );
+  });
+
+  test('effects without a list running', () => {
+    const next = check(
+      app(
+        `const [n, setN] = useState(1); const save = useRef(null);
+         useEffect(() => { save.current = () => setN((x) => x + 1); })`,
+        '{n}<Button onClick={() => save.current()} />',
+      ),
+      '2',
+    );
+    expect(next.use('Button', 'onClick').text).toBe('3');
+  });
+
   test('rows that were made once from constants', () => {
     check(
       `const ITEMS = [{ n: 1 }, { n: 2 }, { n: 3 }];
@@ -200,6 +291,17 @@ describe('a longer version', () => {
     program.load(`${source}\n// more`);
     expect(program.text).toBe('6ref');
     expect(program.find('Tag')?.p?.text).toBe('two');
+  });
+
+  test('knows which row was chosen when rows hold functions', () => {
+    const source = app(
+      `const [rows] = useState([{ n: 'a', f: () => 1 }, { n: 'b', f: () => 2 }]);
+       const [sel, setSel] = useState(rows[0])`,
+      '{rows.map((r) => r.n)}{rows.find((r) => r === sel).f()}<Button onClick={() => setSel(rows[1])} />',
+    );
+    const program = new Program(source).use('Button', 'onClick');
+    expect(program.load(`${source}\n// more`).text).toBe('ab2');
+    expect(program.load(`${source}\n// and more`).text).toBe('ab2');
   });
 
   test('that fails leaves the choice in the one before', () => {

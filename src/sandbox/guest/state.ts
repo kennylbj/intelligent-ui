@@ -31,34 +31,54 @@ export type Slots = Map<string, Slot>;
 /** The top-level names of a program with their values. */
 export type Constants = Map<string, unknown>;
 
+type Parts = Record<string, unknown>;
+
 /** Where an object was found: in which other one, or in no other. */
-type Place = [parent: object | null, key: string];
+interface Place {
+  parent: object | null;
+  key: string;
+  /** What was in it at that time. */
+  parts: Parts | null;
+}
+
+export type Places = Map<object, Place>;
 
 const MAX_VALUES = 50_000;
 
-const isPlain = (value: object): value is Record<string, unknown> => {
+const isObject = (value: unknown): value is object =>
+  typeof value === 'object' && value !== null;
+
+const isPlain = (value: object): value is Parts => {
   if (Array.isArray(value)) return true;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 };
 
+/** A copy of what an object holds. Null for functions and the like. */
+const partsOf = (value: object): Parts | null => {
+  let parts: object | null = null;
+  if (value instanceof Date) parts = [value.getTime()];
+  else if (value instanceof Set) parts = [...value];
+  else if (value instanceof Map) parts = [...value].flat();
+  else if (Array.isArray(value)) parts = value.slice();
+  else if (isPlain(value)) parts = { ...value };
+  return parts as Parts | null;
+};
+
 /** The places of all objects and functions in the constants. */
-export const findPlaces = (constants: Constants): Map<object, Place> => {
-  const places = new Map<object, Place>();
-  const queue: object[] = [];
+export const findPlaces = (constants: Constants): Places => {
+  const places: Places = new Map();
   let left = MAX_VALUES;
   const visit = (value: unknown, parent: object | null, key: string) => {
     left--;
-    const isObject = typeof value === 'object' && value !== null;
-    if (!isObject && typeof value !== 'function') return;
+    if (!isObject(value) && typeof value !== 'function') return;
     if (places.has(value)) return;
-    places.set(value, [parent, key]);
-    if (isObject && isPlain(value)) queue.push(value);
+    places.set(value, { parent, key, parts: partsOf(value) });
   };
   for (const [name, value] of constants) visit(value, null, name);
   // Grows while it is read.
-  for (const object of queue) {
-    for (const [key, item] of Object.entries(object)) {
+  for (const [object, { parts }] of places) {
+    for (const [key, item] of Object.entries(parts ?? {})) {
       if (left <= 0) return places;
       visit(item, object, key);
     }
@@ -66,38 +86,90 @@ export const findPlaces = (constants: Constants): Map<object, Place> => {
   return places;
 };
 
+/**
+ * The objects of constants that the program has changed in place, as in
+ * `next[1].done = true`, with all that hold one of them. Evaluated again, they
+ * would be as they were at first.
+ */
+const findChanged = (places: Places): Set<object> => {
+  const changed = new Set<object>();
+  for (const [object, { parts }] of places) {
+    if (!parts) continue;
+    const now = partsOf(object) ?? {};
+    const keys = Object.keys(now);
+    if (
+      keys.length !== Object.keys(parts).length ||
+      keys.some((key) => !Object.is(now[key], parts[key]))
+    ) {
+      changed.add(object);
+    }
+  }
+  if (changed.size === 0) return changed;
+
+  const holders = new Map<unknown, object[]>();
+  for (const [object, { parts }] of places) {
+    for (const item of Object.values(parts ?? {})) {
+      if (!isObject(item)) continue;
+      const list = holders.get(item);
+      if (list) list.push(object);
+      else holders.set(item, [object]);
+    }
+  }
+  // Grows while it is read.
+  for (const object of changed) {
+    for (const holder of holders.get(object) ?? []) changed.add(holder);
+  }
+  return changed;
+};
+
 /** Functions, class instances and the like, which can't be written down. */
 class NotData extends Error {}
 
 type IsElement = (value: unknown) => boolean;
+
+/** For which values something that isn't data may go on as it is. */
+type Holds = 'all' | 'shared' | 'none';
 
 /**
  * JSON with room for what programs keep in state besides plain data. Tagged
  * values are `{ $: tag, v }`; a program's own object with a `$` is wrapped.
  */
 const createEncoder = (
-  places: Map<object, Place>,
+  places: Places,
   isElement: IsElement,
   held: unknown[] | undefined,
 ) => {
   const met = new Map<object, number>();
+  let changed: Set<object> | undefined;
   let left = MAX_VALUES;
-  let isHolding = false;
+  let holds: Holds = 'none';
+  let hasHeld = false;
+  /** The value holds an object of one that was written before. */
+  let isShared = false;
+  let start = 0;
 
   /** Something that isn't data goes on as it is, if it stays in this Worker. */
   const hold = (value: unknown) => {
-    if (!held || !isHolding) throw new NotData();
+    if (!held || holds === 'none') throw new NotData();
+    hasHeld = true;
     return { $: 'held', v: held.push(value) - 1 };
   };
 
   const pathTo = (value: object): string[] => {
     const path: string[] = [];
     for (let at: object | null = value; at; ) {
-      const [parent, key] = places.get(at) as Place;
+      const { parent, key } = places.get(at) as Place;
       path.unshift(key);
       at = parent;
     }
     return path;
+  };
+
+  const isAsEvaluated = (value: object): boolean => {
+    if (!places.has(value)) return false;
+    // Only looked for if the state has something to do with constants.
+    changed ??= findChanged(places);
+    return !changed.has(value);
   };
 
   const encode = (value: unknown): unknown => {
@@ -119,9 +191,12 @@ const createEncoder = (
         return hold(value);
     }
     if (value === null) return null;
-    if (places.has(value)) return { $: 'constant', v: pathTo(value) };
+    if (isAsEvaluated(value)) return { $: 'constant', v: pathTo(value) };
     const reference = met.get(value);
-    if (reference !== undefined) return { $: 'same', v: reference };
+    if (reference !== undefined) {
+      if (reference < start) isShared = true;
+      return { $: 'same', v: reference };
+    }
     if (typeof value === 'function' || isElement(value)) return hold(value);
 
     const isList = Array.isArray(value);
@@ -155,17 +230,20 @@ const createEncoder = (
   };
 
   /** Returns undefined for something that can't be written down. */
-  return (value: unknown, mayHold: boolean): unknown => {
-    const start = met.size;
+  return (value: unknown, mayHold: Holds): unknown => {
+    start = met.size;
     left = MAX_VALUES;
-    isHolding = mayHold;
+    holds = mayHold;
+    hasHeld = false;
+    isShared = false;
     try {
-      return encode(value);
+      const encoded = encode(value);
+      if (holds !== 'shared' || !hasHeld || isShared) return encoded;
     } catch (error) {
       if (!(error instanceof NotData)) throw error;
-      for (const [object, i] of met) if (i >= start) met.delete(object);
-      return undefined;
     }
+    for (const [object, i] of met) if (i >= start) met.delete(object);
+    return undefined;
   };
 };
 
@@ -176,11 +254,17 @@ const createDecoder = (constants: Constants, held: unknown[]) => {
     return value;
   };
 
+  const opened = new Map<object, Parts | null>();
   const find = ([name = '', ...keys]: string[]): unknown => {
     let value = constants.get(name);
     for (const key of keys) {
-      if (typeof value !== 'object' || value === null) return undefined;
-      value = Object.getOwnPropertyDescriptor(value, key)?.value;
+      if (!isObject(value)) return undefined;
+      let parts = opened.get(value);
+      if (parts === undefined) {
+        parts = partsOf(value);
+        opened.set(value, parts);
+      }
+      value = parts && Object.hasOwn(parts, key) ? parts[key] : undefined;
     }
     return value;
   };
@@ -250,29 +334,40 @@ export interface SavedSlots {
  */
 export const writeSlots = (
   slots: Slots,
-  places: Map<object, Place>,
+  places: Places,
   isElement: IsElement,
   { memos = true, held }: { memos?: boolean; held?: unknown[] } = {},
 ): SavedSlots => {
   const encode = createEncoder(places, isElement, held);
   const saved: unknown[] = [];
   let lossy = false;
+  const rest: [string, Slot][] = [];
   for (const [key, slot] of slots) {
+    const { kind, first } = slot;
+    const isValue = kind === 'state' || kind === 'ref';
+    if (!isValue || Object.is(contentOf(slot), first)) {
+      rest.push([key, slot]);
+      continue;
+    }
+    const value = encode(contentOf(slot), 'all');
+    if (value !== undefined) saved.push([key, kind, value]);
+    // The program can't make this value again by itself.
+    else lossy = true;
+  }
+  // The rest would be the same if the program made it again, except that a
+  // changed value may be one of its objects, like the chosen one of the rows.
+  for (const [key, slot] of rest) {
     const { kind, deps } = slot;
     if (kind === 'effect') {
-      saved.push([key, kind]);
+      // Without a list, it runs after every drawing anyway.
+      if (deps) saved.push([key, kind]);
     } else if (kind === 'memo') {
       // Never held: a function remembers the objects of its own version.
-      const value = memos ? encode(slot.value, false) : undefined;
-      const inputs = value === undefined ? undefined : encode(deps, false);
-      if (inputs !== undefined) saved.push([key, kind, value, inputs]);
-    } else {
-      const content = contentOf(slot);
-      const isChanged = !Object.is(content, slot.first);
-      const value = encode(content, isChanged);
+      const value = memos ? encode([slot.value, deps], 'none') : undefined;
       if (value !== undefined) saved.push([key, kind, value]);
-      // The program can't make this value again by itself.
-      else if (isChanged) lossy = true;
+    } else {
+      const value = encode(contentOf(slot), 'shared');
+      if (value !== undefined) saved.push([key, kind, value]);
     }
   }
   return { text: JSON.stringify(saved), lossy };
@@ -281,7 +376,7 @@ export const writeSlots = (
 /** The state for another Worker. The text is null when it would be too long. */
 export const saveSlots = (
   slots: Slots,
-  places: Map<object, Place>,
+  places: Places,
   isElement: IsElement,
 ): { text: string | null; lossy: boolean } => {
   for (const memos of [true, false]) {
@@ -299,16 +394,15 @@ export const readSlots = (
   const decode = createDecoder(constants, held);
   return new Map(
     JSON.parse(text).map(
-      ([key, kind, encoded, inputs]: [
-        string,
-        Slot['kind'],
-        unknown,
-        unknown,
-      ]) => {
+      ([key, kind, encoded]: [string, Slot['kind'], unknown]) => {
         const content = decode(encoded);
-        const value = kind === 'ref' ? { current: content } : content;
-        const deps = decode(inputs) as unknown[] | undefined;
-        return [key, { kind, value, deps, kept: true }];
+        const slot: Slot = { kind, value: content, kept: true };
+        if (kind === 'ref') slot.value = { current: content };
+        if (kind === 'memo') {
+          const [value, deps] = content as [unknown, unknown[] | undefined];
+          Object.assign(slot, { value, deps });
+        }
+        return [key, slot];
       },
     ),
   );

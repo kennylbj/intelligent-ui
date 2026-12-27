@@ -14,6 +14,7 @@ import {
   type Constants,
   copySlots,
   findPlaces,
+  type Places,
   readSlots,
   type Slot,
   type Slots,
@@ -73,7 +74,7 @@ interface Run {
   setters: Map<string, Handler>;
   reducers: Map<string, Handler>;
   /** Where to find the objects of the program's constants. */
-  places: ReturnType<typeof findPlaces>;
+  places: Places;
 }
 
 const newRun = (): Run => ({
