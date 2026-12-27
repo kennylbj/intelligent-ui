@@ -99,6 +99,9 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "test:consumers": "node test/consumers/run.mjs",
+    "eval:run": "node eval/run.mjs",
+    "eval:check": "node eval/check.mjs",
+    "playground": "pnpm build && node playground/serve.mjs",
     "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build && pnpm test:browser",
     "prepare": "husky",
     "prepack": "pnpm build"

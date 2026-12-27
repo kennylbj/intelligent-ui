@@ -13,8 +13,11 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@kennylbj/intelligent-ui/*": ["./src/*/index.ts"]
+    }
   },
-  "include": ["src", "test", "scripts", "*.config.ts"],
+  "include": ["src", "test", "scripts", "eval", "playground", "*.config.ts"],
   "exclude": ["test/consumers"]
 }

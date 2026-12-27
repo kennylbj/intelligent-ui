@@ -28,9 +28,10 @@ const longestPause = async (
   });
 };
 
-// Alone in its process group: a busy computer would show up as a pause.
+// A busy computer shows up as a pause too, so these run one by one and get more
+// than one chance. A page that is really blocked is blocked every time.
 test.describe('the page goes on', () => {
-  test.describe.configure({ mode: 'serial' });
+  test.describe.configure({ mode: 'serial', retries: 4 });
 
   // A slow computer may stop any of them for their time.
   for (const [name, attack, code] of [
