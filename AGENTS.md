@@ -22,6 +22,9 @@ pnpm build              # dist/
 pnpm test:browser       # Tests in Chromium, against dist/: build first
 pnpm check:messages     # Commit messages of the whole history
 pnpm test:consumers     # Pack the package and install it into small projects
+pnpm eval:run <name>    # Ask a model all requests in eval/requests (see eval/run.mjs)
+pnpm eval:check <name>  # Draw the replies, use them and compare with what is expected
+pnpm playground         # A local page for trying replies
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
 #                    pnpm playwright test usage -g "typing"
 # Once, for the browser tests: pnpm playwright install chromium --only-shell
@@ -71,7 +74,7 @@ Rules for the entry points. Each one has broken a real project before:
 
 - **Components and props are add-only.** Saved chats contain UI code. A component or prop may be added, but never renamed, removed or given another meaning.
 - **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React. When a change breaks one, fix the change and never the fixture.
-- **A change to the guide needs an evaluation run.** The wording was tested with real models; small edits can change the results.
+- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
 - **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.
