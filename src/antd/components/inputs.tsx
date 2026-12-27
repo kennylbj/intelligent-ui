@@ -12,7 +12,7 @@ import {
 import { type ReactNode, useId, useState } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
 import { text } from '../locale/zh/text.js';
-import { type Props, toList, toNode, toNumber, toText } from '../read.js';
+import { type Props, toLabel, toList, toNumber, toPlain } from '../read.js';
 import { useButtonAlign } from './layout.js';
 
 const Field = ({
@@ -39,7 +39,13 @@ export const Slider = (props: Props<'Slider'>) => {
   return (
     <Field
       id={id}
-      label={`${toNode(label)}${text.colon}${shown ?? ''}${unit ?? ''}`}
+      label={
+        <>
+          {toLabel(label)}
+          {`${text.colon}${shown ?? ''}`}
+          {toLabel(unit)}
+        </>
+      }
     >
       <AntSlider
         ariaLabelledByForHandle={`${id}label`}
@@ -63,13 +69,13 @@ export const NumberInput = (props: Props<'NumberInput'>) => {
     onChange,
   );
   return (
-    <Field id={id} label={toText(label)}>
+    <Field id={id} label={toLabel(label)}>
       <InputNumber
         id={id}
         min={toNumber(min)}
         max={toNumber(max)}
         step={toNumber(step)}
-        suffix={unit}
+        suffix={toLabel(unit)}
         // Cleared to type another number: the program gets 0 meanwhile, and
         // the field shows it once the user leaves.
         value={shown === null && !focused ? current : shown}
@@ -91,7 +97,7 @@ export const Select = ({
   const id = useId();
   const [shown, send] = useDraft(value, onChange);
   return (
-    <Field id={id} label={toText(label)}>
+    <Field id={id} label={toLabel(label)}>
       <AntSelect
         id={id}
         value={shown}
@@ -101,9 +107,9 @@ export const Select = ({
             option !== null && typeof option === 'object'
               ? {
                   value: option.value,
-                  label: toText(option.label, toNode(option.value)),
+                  label: toLabel(option.label ?? option.value),
                 }
-              : { value: option, label: toNode(option) },
+              : { value: option, label: toLabel(option) },
         )}
       />
     </Field>
@@ -116,7 +122,7 @@ export const Switch = ({ label, value, onChange }: Props<'Switch'>) => {
   return (
     <Flex gap={8} align="center">
       <AntSwitch id={id} checked={shown} onChange={(next) => send(next)} />
-      <label htmlFor={id}>{toText(label)}</label>
+      <label htmlFor={id}>{toLabel(label)}</label>
     </Flex>
   );
 };
@@ -128,7 +134,7 @@ export const Checkbox = ({ label, value, onChange }: Props<'Checkbox'>) => {
       checked={shown}
       onChange={({ target }) => send(target.checked)}
     >
-      {toText(label)}
+      {toLabel(label)}
     </AntCheckbox>
   );
 };
@@ -136,16 +142,13 @@ export const Checkbox = ({ label, value, onChange }: Props<'Checkbox'>) => {
 export const TextInput = (props: Props<'TextInput'>) => {
   const { label, value, placeholder, onChange } = props;
   const id = useId();
-  const [shown, send] = useDraft(
-    value === undefined || value === null ? '' : String(value),
-    onChange,
-  );
+  const [shown, send] = useDraft(toPlain(value), onChange);
   return (
-    <Field id={id} label={toText(label)}>
+    <Field id={id} label={toLabel(label)}>
       <Input
         id={id}
         value={shown}
-        placeholder={placeholder}
+        placeholder={toPlain(placeholder).slice(0, 200) || undefined}
         onChange={({ target }) => send(target.value)}
       />
     </Field>
@@ -158,9 +161,11 @@ export const Button = (props: Props<'Button'>) => {
     <AntButton
       type={primary ? 'primary' : 'default'}
       onClick={() => onClick?.()}
-      style={{ alignSelf: useButtonAlign() }}
+      style={{ alignSelf: useButtonAlign(), maxWidth: '100%' }}
     >
-      {toText(label, children)}
+      <Typography.Text ellipsis style={{ color: 'inherit' }}>
+        {toLabel(label, children)}
+      </Typography.Text>
     </AntButton>
   );
 };

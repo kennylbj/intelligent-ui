@@ -12,11 +12,12 @@ import {
   useState,
 } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
-import { type Props, toNode, toText } from '../read.js';
+import { type Props, toLabel, toPlain } from '../read.js';
 
 const GAP = 12;
 
-const InRow = createContext(false);
+// Marked as pure, so that a bundle holds only the components it uses.
+const InRow = /* @__PURE__ */ createContext(false);
 
 /** The size of a block: the whole width, or a fair share of a row. */
 export const useBlockStyle = (): CSSProperties =>
@@ -49,7 +50,7 @@ export const Stack = ({ direction, row, children }: Props<'Stack'>) => {
 export const Section = ({ title, children }: Props<'Section'>) => {
   const style = useBlockStyle();
   return (
-    <Card size="small" title={toText(title)} style={style}>
+    <Card size="small" title={toLabel(title)} style={style}>
       <Column>{children}</Column>
     </Card>
   );
@@ -63,10 +64,12 @@ interface Tab {
   element: HTMLElement;
 }
 
-const TabsContext = createContext<{
+const TabsContext = /* @__PURE__ */ createContext<{
   active: string | undefined;
   add: (tab: Tab) => () => void;
 } | null>(null);
+
+const MAX_TABS = 50;
 
 const byPosition = (a: Tab, b: Tab) =>
   a.element.compareDocumentPosition(b.element) &
@@ -76,15 +79,22 @@ const byPosition = (a: Tab, b: Tab) =>
 
 /** The tabs report themselves, so they can sit inside other components. */
 export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
-  const [tabs, setTabs] = useState<Tab[]>([]);
+  const [registered, setRegistered] = useState(new Map<string, Tab>());
+  const tabs = useMemo(
+    () => [...registered.values()].sort(byPosition).slice(0, MAX_TABS),
+    [registered],
+  );
   const [chosen, choose] = useState<string>();
   const [wanted, send] = useDraft(value, onChange);
 
   const add = useCallback((tab: Tab) => {
-    setTabs((now) =>
-      [...now.filter(({ id }) => id !== tab.id), tab].sort(byPosition),
-    );
-    return () => setTabs((now) => now.filter(({ id }) => id !== tab.id));
+    setRegistered((now) => new Map(now).set(tab.id, tab));
+    return () =>
+      setRegistered((now) => {
+        const left = new Map(now);
+        left.delete(tab.id);
+        return left;
+      });
   }, []);
 
   const active = (
@@ -118,11 +128,16 @@ export const TabItem = ({ label, value, children }: Props<'TabItem'>) => {
   const box = useRef<HTMLDivElement>(null);
   const tabs = useContext(TabsContext);
   const add = tabs?.add;
-  const name = String(value ?? label);
+  const name = toPlain(value ?? label);
 
   useEffect(() => {
     if (!add || !box.current) return;
-    return add({ id, value: name, label: toNode(label), element: box.current });
+    return add({
+      id,
+      value: name,
+      label: toLabel(label, ' '),
+      element: box.current,
+    });
   }, [add, id, name, label]);
 
   return (

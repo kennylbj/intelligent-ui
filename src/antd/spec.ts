@@ -5,7 +5,7 @@ import { about } from './locale/zh/about.js';
  * The component set as the model sees it. Saved chats contain code written
  * against it: add components and props, but never rename or remove any.
  */
-export const spec = defineSpec({
+export const spec = /* @__PURE__ */ defineSpec({
   Stack: {
     about: about.Stack,
     props: {

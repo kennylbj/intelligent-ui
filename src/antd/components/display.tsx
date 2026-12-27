@@ -10,14 +10,18 @@ import {
 import {
   oneOf,
   type Props,
+  toCell,
+  toLabel,
   toList,
-  toNode,
   toNumber,
+  toPlain,
   toText,
 } from '../read.js';
 import { useBlockStyle } from './layout.js';
 
 const PAGE_SIZE = 15;
+const MAX_COLUMNS = 50;
+const MAX_STEPS = 100;
 
 export const Stat = ({ label, value, unit, tone }: Props<'Stat'>) => {
   const { token } = theme.useToken();
@@ -25,14 +29,14 @@ export const Stat = ({ label, value, unit, tone }: Props<'Stat'>) => {
     success: token.colorSuccess,
     warning: token.colorWarning,
     danger: token.colorError,
-  }[String(tone)];
+  }[toPlain(tone)];
   const number = typeof value === 'number';
   return (
     <Statistic
-      title={toText(label)}
-      value={number ? value : String(toNode(value))}
+      title={toLabel(label)}
+      value={number ? value : toPlain(toLabel(value)) || '\u2014'}
       precision={number && !Number.isInteger(value) ? 2 : undefined}
-      suffix={unit}
+      suffix={toLabel(unit)}
       styles={{ content: { color } }}
       style={{ minWidth: 120, marginInlineEnd: 12 }}
     />
@@ -59,7 +63,7 @@ export const Tag = ({ text, color, children }: Props<'Tag'>) => (
     color={oneOf(color, ['green', 'red', 'orange', 'blue', 'default'])}
     style={{ alignSelf: 'flex-start', marginInlineEnd: 0 }}
   >
-    {toText(text, children)}
+    {toLabel(text, children)}
   </AntTag>
 );
 
@@ -80,13 +84,14 @@ export const Table = ({ columns, rows }: Props<'Table'>) => {
       scroll={{ x: 'max-content' }}
       pagination={lines.length > PAGE_SIZE && { pageSize: PAGE_SIZE }}
       dataSource={lines}
-      columns={toList<Props<'Table'>['columns'][number]>(columns).map(
-        (column, i) => ({
-          key: i,
-          title: toText(column?.title, toNode(column?.key ?? column)),
-          render: (_, { cells }) => toNode(cells[column?.key ?? i]),
-        }),
-      )}
+      columns={toList<Props<'Table'>['columns'][number]>(
+        columns,
+        MAX_COLUMNS,
+      ).map((column, i) => ({
+        key: i,
+        title: toLabel(column?.title ?? column?.key ?? column),
+        render: (_, { cells }) => toCell(cells[column?.key ?? i]),
+      }))}
     />
   );
 };
@@ -96,9 +101,11 @@ export const Steps = ({ items, current }: Props<'Steps'>) => (
     orientation="vertical"
     size="small"
     current={toNumber(current) ?? 0}
-    items={toList<Props<'Steps'>['items'][number]>(items).map((item) => ({
-      title: toText(item?.title),
-      content: toText(item?.description),
-    }))}
+    items={toList<Props<'Steps'>['items'][number]>(items, MAX_STEPS).map(
+      (item) => ({
+        title: toLabel(item?.title),
+        content: toText(item?.description),
+      }),
+    )}
   />
 );

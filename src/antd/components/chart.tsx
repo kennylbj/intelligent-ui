@@ -28,13 +28,14 @@ const Plot = ({ chart }: { chart: ChartData }) => {
     const observer = new ResizeObserver(() => {
       setWidth(element.clientWidth);
       // Zero while the chart is on a hidden tab.
-      if (element.clientWidth > 0) made?.resize();
+      if (element.clientWidth > 0) made?.resize({ width: 'auto' });
     });
     void import('echarts').then((echarts) => {
       if (gone) return;
       made = echarts.init(element, null, {
         locale: 'ZH',
         width: element.clientWidth ? undefined : 1,
+        height: HEIGHT,
       });
       observer.observe(element);
       setPlot(made);

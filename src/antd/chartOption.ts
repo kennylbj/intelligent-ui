@@ -1,6 +1,6 @@
 import type { EChartsOption } from 'echarts';
 import { text } from './locale/zh/text.js';
-import { toList, toNumber } from './read.js';
+import { toList, toNumber, toPlain } from './read.js';
 
 /*
  * Eight hues in a fixed order. The order is what keeps neighbours apart for
@@ -26,6 +26,11 @@ const DARK = [
   '#9887ef',
   '#eb6263',
 ];
+
+const MAX_ROWS = 1000;
+const MAX_SERIES = 20;
+const MAX_MARKS = 5000;
+const MAX_NAME = 50;
 
 /** With more marks than this, values are left to the axis and the tooltip. */
 const MAX_LABELS = 12;
@@ -62,26 +67,27 @@ export const readChart = (props: {
   y?: unknown;
   unit?: unknown;
 }): ChartData | null => {
-  const rows = toList<Record<string, unknown>>(props.data).filter(
+  const y = [...new Set([props.y].flat())]
+    .filter((key) => key !== undefined && key !== null)
+    .slice(0, MAX_SERIES)
+    .map(toPlain);
+  const most = Math.min(MAX_ROWS, Math.floor(MAX_MARKS / (y.length || 1)));
+  const rows = toList<Record<string, unknown>>(props.data, most).filter(
     (row) => typeof row === 'object' && row !== null,
   );
-  const x = String(props.x);
-  const y = (Array.isArray(props.y) ? props.y : [props.y])
-    .filter((key) => key !== undefined && key !== null)
-    .map(String);
+  const x = toPlain(props.x);
   const series = y
     .map((name) => ({
-      name,
+      name: name.slice(0, MAX_NAME),
       values: rows.map((row) => toNumber(row[name]) ?? null),
     }))
     .filter(({ values }) => values.some((value) => value !== null));
   if (series.length === 0) return null;
   return {
     type: props.type === 'line' || props.type === 'pie' ? props.type : 'bar',
-    names: rows.map((row) => String(row[x] ?? '')),
+    names: rows.map((row) => toPlain(row[x]).slice(0, MAX_NAME)),
     series,
-    unit:
-      props.unit === undefined || props.unit === null ? '' : String(props.unit),
+    unit: toPlain(props.unit).slice(0, MAX_NAME),
   };
 };
 
@@ -102,7 +108,10 @@ export const chartOption = (
   width: number,
 ): EChartsOption => {
   const { type, names, series, unit } = chart;
-  const color = theme.dark ? DARK : LIGHT;
+  // There are no more than eight hues that everyone can tell apart. Further
+  // series are grey, and told apart by the tooltip.
+  const hues = theme.dark ? DARK : LIGHT;
+  const color = [...hues, ...Array(MAX_SERIES).fill(theme.quiet)];
   const label = { color: theme.quiet, fontFamily: theme.font };
   const valueLabel = {
     ...label,
@@ -139,7 +148,7 @@ export const chartOption = (
         {
           type: 'pie',
           radius: ['40%', '65%'],
-          data: slices(chart, color.length),
+          data: slices(chart, hues.length),
           itemStyle: { borderColor: theme.surface, borderWidth: 2 },
           label: { ...label, formatter: '{b} {d}%' },
         },

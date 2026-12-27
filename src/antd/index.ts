@@ -14,7 +14,7 @@ import { Section, Stack, TabItem, Tabs } from './components/layout.js';
 import { spec } from './spec.js';
 
 /** The Ant Design components, with descriptions in Chinese. */
-export const antdKit = defineKit(spec, {
+export const antdKit = /* @__PURE__ */ defineKit(spec, {
   Stack,
   Section,
   Stat,
