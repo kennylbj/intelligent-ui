@@ -113,12 +113,24 @@ const use = async (page, step, before) => {
   return { faults, screen };
 };
 
+/** Runs in the page: whether every chart that can be seen is drawn. */
+const arePlotted = () =>
+  [...document.querySelectorAll('[data-chart]')].every(
+    (chart) => chart.clientWidth === 0 || chart.querySelector('canvas'),
+  );
+
 const check = async (page, request, reply, shot) => {
   const code = codeOf(reply);
   if (!request.ui) return code === undefined ? [] : ['a UI nobody needs'];
   if (code === undefined) return ['no UI'];
 
   await page.evaluate((source) => window.page.show(source), code);
+  const isPlotted = await page
+    .waitForFunction(arePlotted, undefined, { timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
   if (shots) await page.screenshot({ path: shot, fullPage: true });
   let screen = await page.evaluate(() => window.page.read());
   if (!screen.all.trim() && screen.charts.length === 0) {
@@ -133,6 +145,7 @@ const check = async (page, request, reply, shot) => {
     faults.push(...result.faults.map((fault) => `step ${i + 1}: ${fault}`));
     screen = result.screen;
   }
+  if (!isPlotted) faults.push('a chart stays empty');
   return [...faults, ...blemishes(screen)];
 };
 
