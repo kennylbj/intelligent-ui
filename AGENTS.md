@@ -58,31 +58,32 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 ### State
 
 - State belongs to a place in the tree and a component name, as in React. A longer version of the source goes on with it; `fresh` in a `load` message starts without.
-- Every drawing carries the state as text. A suspended UI goes on from there in another Worker, where the program runs again from the top. `state.ts` keeps shared references, and gives objects of the program (`const rows = […]`) back their identity.
-- A state that is too large or holds functions can't be saved in full (`lossy`). Such a UI is the last to lose its Worker.
+- A longer version and another Worker both evaluate the program again, which makes its constants anew. So the state is written down as text and read again before anything is drawn (`src/sandbox/guest/state.ts`). An object of a constant is written as its place, `ITEMS[1]`, and becomes the object in the same place of the new version. Sucrase's hot-reload transform tells us the constants.
+- Every drawing carries this text, and a suspended UI goes on from there. What isn't data, such as a function made during a click, can't be written down (`lossy`). A longer version in the same Worker still gets it; another Worker doesn't, so such a UI is the last to lose its Worker.
+- When the last version of a reply, or a UI that comes back, fails with its state, `Session` starts it again without.
 
 ### Numbers and dates
 
-QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the browser, through two functions that pass numbers and short texts only. They are the only way out of the sandbox, so keep them that small.
+QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the browser, through two functions that pass numbers and short texts only. They are the only way out of the sandbox, so keep them that small. Whatever they call runs in one go, and not even ending the Worker stops it.
 
 ### Security
 
 - The boundary is QuickJS plus `check.ts` in the Worker and `drawNode` on the page. The guest runtime runs in the same QuickJS as the program, which can change it at will. Never trust anything that comes out of it.
-- All limits are in `src/core/limits.ts`. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
+- All limits are in `src/core/limits.ts`. The time limit of 0.3 s is for programs that are merely slow: a hostile one can get around it, and is stopped by the page, which ends a Worker that doesn't answer. Memory is limited by the size of the `WebAssembly.Memory`; the memory limit of QuickJS doesn't work in this build.
 - `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
 - Functions reach a component only as `action` or `change` props, never inside data. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
 - Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
-- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components.
+- The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`.
 
 ### Known limits
 
 Accepted, because they are rare and the finished reply is right or the error is shown:
 
 - `f(a < b, c > (d))` is read as a type argument, as TypeScript does.
-- While a reply grows, a main component that isn't exported yet shows the placeholder.
-- `let` variables outside of components start again when a suspended UI comes back.
-- After a suspension, a state that was changed no longer is the same object (`===`) as the constant it was made from, only its unchanged parts are.
-- A drawing close to the limit of components takes the page about a second.
+- While a reply grows, a main component that isn't exported yet shows the placeholder. So does a program with a regular expression right after a condition, `if (a) /["']/.test(b)`.
+- Effects with a list of dependencies don't run again in a longer version or after a suspension, but `let` variables outside of components start again. The same goes for constants made with `Math.random`.
+- `React.Children`, `cloneElement` and other parts of React that small programs don't need are missing.
+- A drawing close to the limits takes the page about a second.
 
 Rules for the entry points. Each one has broken a real project before:
 

@@ -55,7 +55,7 @@ Built for Chrome 105 and later.
 
 ## Limits
 
-A program that goes over a limit stops, and `onError` hears about it.
+A program that goes over a limit stops, or is drawn without its end, and `onError` hears about it.
 
 | What                                        | Limit             |
 | ------------------------------------------- | ----------------- |
@@ -63,6 +63,7 @@ A program that goes over a limit stops, and `onError` hears about it.
 | Time for one drawing or one click           | 0.3 s             |
 | Memory                                      | 32 MB             |
 | Components in one UI                        | 1,000             |
+| Table cells, steps and the like in one UI   | about 10,000      |
 | Elements and texts in one UI                | 5,000             |
 | UIs running at the same time, over the page | 6                 |
 
@@ -116,7 +117,7 @@ ask('…') in a click puts a text into the user's message box.`,
 
 This is only the bare minimum. `src/antd/locale/zh/guide.md` is a guide that was tested with a real model.
 
-A component gets data and elements in its props. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays.
+A component gets data and elements in its props. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
 
 Use `useDraft` in every field the user types in. The sandbox answers a few milliseconds after each key press, and without the hook letters typed in the middle of a text are lost.
 
