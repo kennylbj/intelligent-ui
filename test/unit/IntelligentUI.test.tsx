@@ -237,23 +237,36 @@ describe('what the user typed stays', () => {
 });
 
 describe('a finished reply', () => {
+  // The effect filled the variable of the version before.
+  const forgetful = `let cache = null;
+    export default function App() {
+      const [ready, setReady] = useState(false);
+      useEffect(() => { cache = [1, 2]; setReady(true); }, []);
+      return (<Stack><Text content={ready ? cache.length : 'no'} /><Text content="!" /></Stack>);
+    }`;
+  const begun = forgetful.slice(0, forgetful.indexOf('<Text content="!"'));
+
   test('that does not work with the state so far starts without it', async () => {
-    // The effect filled the variable of the version before.
-    const source = `let cache = null;
-      export default function App() {
-        const [ready, setReady] = useState(false);
-        useEffect(() => { cache = [1, 2]; setReady(true); }, []);
-        return (<Stack><Text content={ready ? cache.length : 'no'} /><Text content="!" /></Stack>);
-      }`;
-    const view = show(
-      source.slice(0, source.indexOf('<Text content="!"')),
-      true,
-    );
+    const view = show(begun, true);
     await view.shows('2');
-    view.update(source);
+    view.update(forgetful);
     await view.shows('2!');
     expect(errors).toEqual([]);
   });
+
+  test.each([0, 100, 400])(
+    'does so when it ends %i ms after its last text',
+    async (ms) => {
+      const view = show(begun, true);
+      await view.shows('2');
+      view.update(forgetful, true);
+      await act(() => new Promise((done) => setTimeout(done, ms)));
+      view.update(forgetful);
+      await view.shows('2!');
+      expect([...view.seen]).not.toContain('failed');
+      expect(errors).toEqual([]);
+    },
+  );
 
   test('that is broken stays broken when the user goes on', async () => {
     const source = app(

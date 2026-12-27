@@ -156,6 +156,7 @@ export const readResult = (text: string): Result => {
     const answer: unknown = JSON.parse(text);
     if (!isObject(answer)) bad('answer');
     const { drawing, error } = answer;
+    if (drawing === undefined && error === undefined) bad('answer');
     const result: Result = {};
     if (error !== undefined) {
       if (!isObject(error)) bad('error');

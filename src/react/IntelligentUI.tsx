@@ -124,8 +124,11 @@ class Crashes {
  * they put after the last line while it grows: a line break, or the first
  * characters of the closing fence.
  */
-const isLonger = (source: string, last: string): boolean =>
-  source.startsWith(last.replace(/[\s`]+$/, ''));
+const isLonger = (source: string, last: string): boolean => {
+  let end = last.length;
+  while (end > 0 && /[\s`]/.test(last[end - 1] ?? '')) end--;
+  return source.startsWith(last.slice(0, end));
+};
 
 // The same elements for the same drawing: a component that crashed is only
 // tried again when there is something new to draw.
@@ -149,7 +152,7 @@ export const IntelligentUI = ({
   const [broken, setBroken] = useState<Broken | null>(null);
   const [crashes] = useState(() => new Crashes());
 
-  const now = { onAsk, onError, createWorker, streaming, session, broken };
+  const now = { onAsk, onError, createWorker, streaming, session };
   const latest = useRef(now);
   useEffect(() => {
     latest.current = now;
@@ -190,9 +193,11 @@ export const IntelligentUI = ({
       const isNew = last.by !== session;
       if (code === null) return;
       if (!isNew && last.code === code) {
-        // The last version gets a second chance: see `canStartAgain`.
-        const isBroken = latest.current.broken?.source === code;
-        if (streaming || last.final || !isBroken) return;
+        if (!streaming && !last.final) {
+          last.final = true;
+          session.complete();
+        }
+        return;
       }
       const fresh = isNew || !isLonger(source, last.source);
       const at = performance.now();
@@ -214,8 +219,7 @@ export const IntelligentUI = ({
     return () => clearTimeout(timer);
   }, [source, streaming, session]);
 
-  // While the source grows, a version that can't be drawn is nothing special,
-  // and what went wrong with an earlier version says nothing about this one.
+  // What went wrong with an earlier version says nothing about this one.
   const isBroken =
     !streaming &&
     broken !== null &&

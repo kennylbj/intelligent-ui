@@ -130,7 +130,10 @@ describe('loading', () => {
     expect(worker().last).toMatchObject({ type: 'call', handler: 'h' });
     worker().draw('A2');
     await done;
-    expect(events).toEqual(['broken render two', 'draw A2']);
+    expect(events).toEqual(['draw A2']);
+    session.complete();
+    worker().fail(failure);
+    expect(events).toEqual(['draw A2', 'broken render two']);
   });
 });
 
@@ -286,7 +289,7 @@ test.each([
 });
 
 describe('a state that does not fit', () => {
-  test('is given up when the UI comes back', async () => {
+  test('is given up when the UI comes back, with the click that waited', async () => {
     const pool = new WorkerPool(1);
     const first = opened({ pool });
     open({ pool }).load('other', { fresh: true });
@@ -298,22 +301,55 @@ describe('a state that does not fit', () => {
     worker().fail(failure);
     expect(worker().last).toMatchObject({ source: 'one', fresh: true });
     worker().draw('A');
-    expect(worker().last).toMatchObject({ type: 'call' });
-    worker().draw('B');
     await done;
-    expect(events).toEqual(['draw B']);
+    expect(worker().last).toMatchObject({ type: 'load' });
+    expect(events).toEqual(['draw A']);
+    first.call('b', [], true);
+    expect(worker().last).toMatchObject({ type: 'call', handler: 'b' });
   });
 
   test('is given up for the last version only', () => {
     const session = opened();
     session.load('two');
     worker().fail(failure);
-    expect(events).toEqual(['broken render two']);
-    session.load('two', { final: true });
+    session.load('three');
     worker().fail(failure);
-    expect(worker().last).toMatchObject({ source: 'two', fresh: true });
+    expect(worker().got).toHaveLength(3);
+    session.load('four', { final: true });
+    worker().fail(failure);
+    expect(worker().last).toMatchObject({ source: 'four', fresh: true });
     worker().draw('B');
-    expect(events).toEqual(['broken render two', 'draw B']);
+    expect(events).toEqual(['draw B']);
+  });
+
+  test.each([
+    ['before its last version was sent', 0],
+    ['while its last version is drawn', 1],
+    ['after its last version has failed', 2],
+  ])('is given up for a reply that ends %s', (_, when) => {
+    const session = opened();
+    session.load('two');
+    session.load('three');
+    if (when > 0) worker().draw('A2');
+    if (when > 1) worker().fail(failure);
+    session.complete();
+    if (when === 0) worker().draw('A2');
+    if (when < 2) worker().fail(failure);
+    expect(worker().last).toMatchObject({ source: 'three', fresh: true });
+    worker().draw('B');
+    session.complete();
+    expect(events).toEqual(['draw A2', 'draw B']);
+    expect(worker().got).toHaveLength(4);
+  });
+
+  test('is kept when the last version is not even a program', () => {
+    const session = opened();
+    session.load('two');
+    worker().fail({ code: 'compile', message: 'x' });
+    expect(events).toEqual([]);
+    session.complete();
+    expect(worker().got).toHaveLength(2);
+    expect(events).toEqual(['broken compile two']);
   });
 
   test('is not to blame when it fails without it too', () => {
@@ -324,6 +360,20 @@ describe('a state that does not fit', () => {
     expect(worker().got).toHaveLength(3);
     expect(events).toEqual(['broken render two']);
   });
+});
+
+test('an answer with nothing in it does not go round in circles', async () => {
+  const pool = new WorkerPool(1);
+  const first = opened({ pool });
+  open({ pool }).load('other', { fresh: true });
+  worker().ready();
+  worker().draw('X');
+  const done = first.call('a', [], true);
+  worker().ready();
+  worker().onmessage?.({ data: { id: worker().last.id } });
+  await done;
+  expect(worker().got).toHaveLength(1);
+  expect(events.at(-1)).toBe('broken sandbox null');
 });
 
 describe('a Worker that does not answer', () => {

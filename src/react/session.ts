@@ -16,7 +16,7 @@ export interface SessionOptions {
   createWorker: () => Worker;
   /** A new drawing: of a new source, or after an action. */
   onDrawing: (tree: Node, isNewSource: boolean) => void;
-  /** A source can't be drawn. Null stands for whatever source comes. */
+  /** The final source can't be drawn. Null stands for whatever comes. */
   onBroken: (failure: Failure, source: string | null) => void;
   /** An action failed; the drawing on screen still stands. */
   onError: (failure: Failure) => void;
@@ -49,6 +49,14 @@ const isStream = (args: Value[]) =>
   args.length === 1 && ['number', 'string'].includes(typeof args[0]);
 
 /**
+ * The state may not fit: it can miss something that only the last Worker knew.
+ * Better a UI without it than none, unless there is more to come and the
+ * drawing on screen can stay.
+ */
+const mayWorkWithoutState = ({ drawing, error }: ResultMessage): boolean =>
+  !drawing && error?.code === 'render';
+
+/**
  * One UI and the Worker that runs it. The Worker comes and goes: the session
  * keeps the source and the last state, and starts another one when the user
  * comes back to it.
@@ -76,6 +84,13 @@ export class Session implements Tenant {
   private source: string | null = null;
   private state: string | null = null;
   private lossy = false;
+  /** The newest source, if it can't be drawn. */
+  private failed: {
+    source: string;
+    failure: Failure;
+    /** It may work without the state. */
+    mayWork: boolean;
+  } | null = null;
   /** Another program has begun, but nothing of it could be drawn yet. */
   private changing = false;
   /** The Worker has `source` loaded. */
@@ -105,6 +120,7 @@ export class Session implements Tenant {
       this.givenUp = false;
       this.kills = 0;
     }
+    this.failed = null;
     const skipped = this.queue.find((job) => job.type === 'load');
     this.queue = this.queue.filter((job) => job !== skipped);
     this.queue.push({
@@ -114,6 +130,21 @@ export class Session implements Tenant {
       final,
     });
     this.pump();
+  }
+
+  /** Nothing more will come: the source that came last is the final one. */
+  complete(): void {
+    const loads = [this.current?.job, ...this.queue].filter(
+      (job) => job?.type === 'load',
+    );
+    const last = loads.at(-1);
+    if (last) {
+      last.final = true;
+    } else if (this.failed) {
+      const { source, failure, mayWork } = this.failed;
+      if (mayWork) this.load(source, { fresh: true, final: true });
+      else this.options.onBroken(failure, source);
+    }
   }
 
   /** The user has it on screen. */
@@ -265,11 +296,12 @@ export class Session implements Tenant {
       clearTimeout(this.timer);
       const { job, hasState } = this.current;
       this.current = null;
-      if (!message.drawing && hasState && this.canStartAgain(job, message)) {
+      const isFinal = job === null || (job.type === 'load' && job.final);
+      if (isFinal && hasState && mayWorkWithoutState(message)) {
         this.startAgain(job);
         return;
       }
-      this.apply(job, message);
+      this.apply(job, message, hasState);
       if (job) {
         this.kills = 0;
         this.finish(job);
@@ -277,16 +309,6 @@ export class Session implements Tenant {
     }
     this.pump();
     this.pool.rest();
-  }
-
-  /**
-   * The state may not fit: it can miss something that only the last Worker
-   * knew. Better a UI without it than none, unless there is more to come and
-   * the drawing on screen can stay.
-   */
-  private canStartAgain(job: Job | null, { error }: ResultMessage): boolean {
-    const isLast = job === null || (job.type === 'load' && job.final);
-    return isLast && error?.code === 'render';
   }
 
   private startAgain(job: Job | null): void {
@@ -299,8 +321,13 @@ export class Session implements Tenant {
     });
   }
 
-  private apply(job: Job | null, { drawing, error }: ResultMessage): void {
+  private apply(
+    job: Job | null,
+    message: ResultMessage,
+    hasState: boolean,
+  ): void {
     const { onDrawing, onError, onAsk } = this.options;
+    const { drawing, error } = message;
     if (drawing) {
       this.state = drawing.state;
       this.lossy = drawing.lossy;
@@ -309,20 +336,30 @@ export class Session implements Tenant {
         this.source = job.source;
         this.changing = false;
       }
-      if (job) onDrawing(drawing.tree, job.type === 'load');
+      if (job) {
+        onDrawing(drawing.tree, job.type === 'load');
+      } else if (!hasState) {
+        // The UI came back without its state, and has to be shown like that. A
+        // click that was waiting for it was meant for something else.
+        onDrawing(drawing.tree, false);
+        this.dropCalls();
+      }
       if (error) onError(error);
       const text = drawing.asks.at(-1);
       if (job?.type === 'call' && job.click && text) onAsk(text);
-    } else if (error) {
-      if (job?.type === 'call') onError(error);
-      else this.break(job, error);
+    } else {
+      // An answer with nothing in it would be asked for again and again.
+      const failure = error ?? { code: 'sandbox', message: 'No answer' };
+      if (job?.type === 'call') onError(failure);
+      else this.break(job, failure, hasState && mayWorkWithoutState(message));
     }
   }
 
-  private break(job: Job | null, failure: Failure): void {
+  private break(job: Job | null, failure: Failure, mayWork = false): void {
     if (job?.type === 'load') {
       if (job.fresh) this.changing = true;
-      this.options.onBroken(failure, job.source);
+      this.failed = { source: job.source, failure, mayWork };
+      if (job.final) this.options.onBroken(failure, job.source);
     } else {
       // The source that worked before can't be brought back.
       this.source = null;
@@ -332,6 +369,12 @@ export class Session implements Tenant {
 
   private finish(job: Job): void {
     if (job.type === 'call') for (const done of job.done) done();
+  }
+
+  private dropCalls(): void {
+    const calls = this.queue.filter((job) => job.type === 'call');
+    this.queue = this.queue.filter((job) => job.type !== 'call');
+    for (const job of calls) this.finish(job);
   }
 
   private dropJobs(): void {

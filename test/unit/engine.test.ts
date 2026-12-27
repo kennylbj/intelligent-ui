@@ -486,6 +486,7 @@ describe('limits and attacks', () => {
       forge(`{"drawing":{"tree":${deep},"state":null,"asks":[]}}`),
       forge('not json'),
       forge('null'),
+      forge('{}'),
       drawing({ t: 1, k: '0' }),
       drawing({ t: 'Text', k: '0', c: 'text' }),
       withProp({ $el: 5 }),
