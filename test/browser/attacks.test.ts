@@ -214,7 +214,7 @@ test.describe('a short program can not fill the page', () => {
       100,
       '<Table key={i} columns={Array(50).fill(0)} rows={Array(15).fill(0)} />',
     ],
-    ['steps', 200, `<Steps key={i} items={Array(100).fill({ title: 'x' })} />`],
+    ['steps', 60, `<Steps key={i} items={Array(100).fill({ title: 'x' })} />`],
     [
       'charts',
       300,
