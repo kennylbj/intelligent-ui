@@ -48,6 +48,9 @@
         "rules": {
           "correctness": {
             "noComponentHookFactories": "off"
+          },
+          "suspicious": {
+            "noTemplateCurlyInString": "off"
           }
         }
       }
