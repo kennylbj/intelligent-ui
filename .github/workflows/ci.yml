@@ -32,6 +32,27 @@ jobs:
           path: test-results
           if-no-files-found: ignore
 
+  # `check` uses the lowest versions that we support.
+  newest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm add -D antd@~6.7.5 echarts@~6.1.0
+      - run: pnpm playwright install --with-deps --only-shell chromium
+      - run: pnpm tsc && pnpm test && pnpm build && pnpm test:browser
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-traces-newest
+          path: test-results
+          if-no-files-found: ignore
+
   messages:
     runs-on: ubuntu-latest
     steps:
