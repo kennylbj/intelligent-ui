@@ -1,3 +1,5 @@
+import { LIMITS } from '../../core/limits.js';
+
 /** The two functions that lead out of the sandbox, see `../intl.ts`. */
 export type MakeFormatter = (name: string, setup: string) => number;
 export type UseFormatter = (
@@ -63,6 +65,7 @@ export const installIntl = (make: MakeFormatter, use: UseFormatter): void => {
     let id = made.get(key);
     if (id === undefined) {
       id = make(name, JSON.stringify([locales ?? null, options ?? {}]));
+      if (made.size >= LIMITS.formats) made.clear();
       made.set(key, id);
     }
     return id;
@@ -116,6 +119,13 @@ export const installIntl = (make: MakeFormatter, use: UseFormatter): void => {
     function (this: number, locales?: unknown, options?: unknown) {
       const id = formatter('NumberFormat.format', locales, options);
       return use(id, Number(this));
+    },
+  );
+  define(
+    BigInt.prototype,
+    'toLocaleString',
+    function (this: bigint, locales?: unknown, options?: unknown) {
+      return Number(this).toLocaleString(locales as string, options as object);
     },
   );
   for (const [name, wanted] of [

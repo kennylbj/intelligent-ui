@@ -12,6 +12,8 @@ export const visibleText = (text: string, length: number): string =>
     .slice(0, length * 2)
     .replace(/\r\n?/g, '\n')
     .replace(INVISIBLE, (char) => (char === '\n' || char === '\t' ? char : ''))
+    // The empty pattern of Braille looks like a space.
+    .replaceAll('\u2800', ' ')
     .replace(/[^\S\n]{9,}/g, ' ')
     .replace(/\n\s*\n\s*\n/g, '\n\n')
     .slice(0, length)

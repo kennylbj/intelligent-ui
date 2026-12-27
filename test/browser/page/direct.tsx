@@ -25,7 +25,9 @@ const show = (source: string) => {
     ...Object.values(scope),
   );
   const module = { exports: {} as { default?: React.ComponentType } };
-  program(module, module.exports, () => React);
+  program(module, module.exports, (name: string) =>
+    name === 'react-hot-loader' ? {} : React,
+  );
   const App = module.exports.default as React.ComponentType;
   root?.unmount();
   root = createRoot(box);

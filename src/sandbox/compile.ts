@@ -11,7 +11,10 @@ const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
  */
 export const compile = (source: string, names: readonly string[]): string => {
   const { code } = transform(source, {
-    transforms: ['jsx', 'typescript', 'imports'],
+    // The last one is made for hot reloading. It passes every top-level name
+    // with its value to `register`, which is how the state finds constants.
+    transforms: ['jsx', 'typescript', 'imports', 'react-hot-loader'],
+    filePath: 'program',
     jsxRuntime: 'classic',
     production: true,
   });

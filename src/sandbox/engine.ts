@@ -44,6 +44,12 @@ class RunError extends Error {
   }
 }
 
+/** Whatever goes wrong with a program is an answer, never a crash. */
+const failureOf = (error: unknown, code: ErrorCode): Failure =>
+  error instanceof RunError
+    ? error.failure
+    : { code, message: String((error as Error).message).slice(0, 500) };
+
 /**
  * Measures how long a program has been running. QuickJS asks every fraction of
  * a millisecond, so a longer gap means that the computer was busy with
@@ -93,24 +99,26 @@ export class Engine {
   load(message: Omit<LoadMessage, 'id' | 'type'>): Result {
     const { source, names, state, fresh } = message;
     if (source.length > LIMITS.source) {
-      return this.failed('limit', 'The source is too long');
+      return { error: { code: 'limit', message: 'The source is too long' } };
     }
-    let code: string;
+    let program: QuickJSHandle;
     try {
-      code = compile(source, names);
+      const code = compile(source, names);
+      program = this.run('compile', () => this.context.evalCode(code));
     } catch (error) {
-      return this.failed('compile', (error as Error).message);
+      // Nothing of it has run, so the program before it isn't touched.
+      return { error: failureOf(error, 'compile') };
     }
-    const result = this.guarded(() => {
-      const program = this.run('compile', () => this.context.evalCode(code));
-      return this.ask('load', [
-        program,
-        this.evaluate(JSON.stringify(names)),
-        state === null ? this.context.null : this.context.newString(state),
-        fresh ? this.context.true : this.context.false,
-      ]);
-    });
-    return this.finish(result);
+    return this.finish(
+      this.guarded(() =>
+        this.ask('load', [
+          program,
+          this.evaluate(JSON.stringify(names)),
+          state === null ? this.context.null : this.context.newString(state),
+          fresh ? this.context.true : this.context.false,
+        ]),
+      ),
+    );
   }
 
   call(message: Omit<CallMessage, 'id' | 'type'>): Result {
@@ -122,8 +130,7 @@ export class Engine {
       ]).dispose();
       this.runJobs();
     } catch (error) {
-      if (!(error instanceof RunError)) throw error;
-      failure = error.failure;
+      failure = failureOf(error, 'handler');
     }
     // Drawn even after a failure: the handler may have done half of its work.
     const result = this.finish(this.settle());
@@ -147,8 +154,7 @@ export class Engine {
         result = next;
       }
     } catch (error) {
-      if (!(error instanceof RunError)) throw error;
-      result = { ...result, error: error.failure };
+      result = { ...result, error: failureOf(error, 'handler') };
     }
     if (!result.drawing) {
       this.guarded(() => {
@@ -176,16 +182,20 @@ export class Engine {
   private connectIntl(): void {
     const { context } = this;
     const createFormatter = createFormatters();
-    const made: Formatter[] = [];
+    const made = new Map<number, Formatter>();
+    let lastId = 0;
     const make = context.newFunction('make', (name, setup) => {
       const formatter = createFormatter(
         context.getString(name),
         context.getString(setup),
       );
-      return context.newNumber(made.push(formatter) - 1);
+      made.set(++lastId, formatter);
+      // The guest forgets its formatters earlier than this.
+      made.delete(lastId - 2 * LIMITS.formats);
+      return context.newNumber(lastId);
     });
     const use = context.newFunction('use', (id, ...handles) => {
-      const formatter = made[context.getNumber(id)];
+      const formatter = made.get(context.getNumber(id));
       if (!formatter) throw new TypeError('Unknown format');
       const args = formatter.takes.map((type, i) => {
         const handle = handles[i] ?? context.undefined;
@@ -205,13 +215,8 @@ export class Engine {
     try {
       return run();
     } catch (error) {
-      if (error instanceof RunError) return { error: error.failure };
-      return this.failed('render', (error as Error).message);
+      return { error: failureOf(error, 'render') };
     }
-  }
-
-  private failed(code: ErrorCode, message: string): Result {
-    return { error: { code, message: message.slice(0, 500) } };
   }
 
   private evaluate(json: string): QuickJSHandle {

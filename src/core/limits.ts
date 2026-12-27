@@ -6,6 +6,13 @@ export const LIMITS = {
   nodes: 5000,
   /** Components in one drawing. They cost the page far more than texts. */
   components: 1000,
+  /**
+   * Elements that all components of one drawing put on the page, by what the
+   * kit says of them. The page needs about a tenth of a millisecond for each.
+   */
+  size: 10_000,
+  /** The size of a component of which the kit says nothing. */
+  defaultSize: 10,
   /** Characters of one text. The rest is cut off. */
   text: 20_000,
   /** Items of one list. The rest is cut off. */
@@ -20,6 +27,8 @@ export const LIMITS = {
   state: 256 * 1024,
   /** Characters that `ask` passes on. */
   ask: 2000,
+  /** Number and date formats that are kept for the next use. */
+  formats: 100,
   /** Times a program may set state while it draws. */
   rerenders: 10,
   /**

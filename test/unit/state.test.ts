@@ -83,6 +83,22 @@ describe('a longer version of the program', () => {
     expect(program.handler('Slider', 'onChange')).toBe(handler);
   });
 
+  test('with a mistake that only QuickJS sees changes nothing', () => {
+    const program = new Program(version()).use('Slider', 'onChange', 5);
+    for (const end of [
+      '\nconst mon',
+      '\nconst a = 1; const a = 2;',
+      '\n/(/;',
+    ]) {
+      program.load(version() + end);
+      expect(program.result.error?.code).toBe('compile');
+    }
+    expect(program.load(`${version()}\nconst mon = 1;`).text).toBe('');
+    expect(program.find('Slider')?.p?.value).toBe(5);
+    program.use('Slider', 'onChange', 6).load(`${version()}\nconst mon`);
+    expect(program.call('no such handler').find('Slider')?.p?.value).toBe(6);
+  });
+
   test('another program starts from nothing', () => {
     const program = new Program(
       app(`const [x, setX] = useState('x')`, '{x}<Slider onChange={setX} />'),
@@ -91,6 +107,109 @@ describe('a longer version of the program', () => {
       app('const [rows] = useState([1, 2])', '{rows.map((r) => r)}'),
     );
     expect(program.text).toBe('12');
+  });
+});
+
+describe.each<[string, (program: Program, source: string) => Program]>([
+  ['a longer version', (program, source) => program.load(`${source}\n// more`)],
+  ['another sandbox', (program, source) => program.moved(source)],
+])('%s keeps', (_, goOn) => {
+  /** Draws, clicks every button once, and compares with the next one. */
+  const check = (source: string, expected: string) => {
+    const program = new Program(source).use('Button', 'onClick');
+    expect(program.text).toBe(expected);
+    const next = goOn(program, source);
+    expect(next.result.error).toBeUndefined();
+    expect(next.text).toBe(expected);
+    return next;
+  };
+
+  test('which of the rows was chosen', () => {
+    check(
+      app(
+        `const [rows] = useState([{ n: 'a' }, { n: 'b' }]); const [sel, setSel] = useState(rows[0]);
+         const find = useCallback(() => rows.indexOf(sel), [rows, sel]);
+         if (!rows.includes(sel)) setSel(rows[0])`,
+        `{rows[rows.indexOf(sel)].n}{rows.find((r) => r === sel).n}{find()}<Button onClick={() => setSel(rows[1])} />`,
+      ),
+      'bb1',
+    );
+  });
+
+  test('which of the constants was chosen', () => {
+    check(
+      `const STEPS = [{ t: 'one', tags: ['x'] }, { t: 'two', tags: ['y'] }]; const MORE = { list: STEPS };
+       ${app(
+         `const [step, setStep] = useState(STEPS[0]); const [tags, setTags] = useState([]);
+          const i = STEPS.findIndex((s) => s === step)`,
+         `{STEPS[i].t}{MORE.list.indexOf(step)}{tags.map((t) => STEPS.findIndex((s) => s.tags === t))}
+          <Button onClick={() => { setStep(STEPS[1]); setTags([STEPS[1].tags]); }} />`,
+       )}`,
+      'two11',
+    );
+  });
+
+  test('rows that were made once from constants', () => {
+    check(
+      `const ITEMS = [{ n: 1 }, { n: 2 }, { n: 3 }];
+       ${app(
+         `const rows = useMemo(() => ITEMS.filter((i) => i.n > 1).map((i) => ({ i })), []);
+          const [sel, setSel] = useState(null)`,
+         `{rows.map((r) => r.i.n + (r === sel ? '*' : '') + (ITEMS.includes(r.i) ? '' : '?'))}<Button onClick={() => setSel(rows[1])} />`,
+       )}`,
+      '23*',
+    );
+  });
+
+  test('a function that was chosen', () => {
+    const next = check(
+      `const byName = () => 'name'; const byPrice = () => 'price';
+       ${app(
+         'const [sort, setSort] = useState(() => byName)',
+         '{sort()}{sort === byPrice ? "!" : ""}<Button onClick={() => setSort(() => byPrice)} />',
+       )}`,
+      'price!',
+    );
+    expect(next.result.drawing?.lossy).toBe(false);
+  });
+
+  test('objects that lead back to each other', () => {
+    check(
+      app(
+        `const [nodes, setNodes] = useState(() => {
+           const list = Array.from({ length: 200 }, (_, i) => ({ i }));
+           list.forEach((node, i) => { node.next = list[i + 1]; node.back = list[i - 1]; });
+           return list;
+         })`,
+        '{nodes[1].back === nodes[0] && nodes[0].next === nodes[1] ? nodes.length : "lost"}<Button onClick={() => setNodes(nodes.slice(1))} />',
+      ),
+      '199',
+    );
+  });
+});
+
+describe('a longer version', () => {
+  test('keeps even what is not data', () => {
+    const source = app(
+      `const [dialog, setDialog] = useState(null); const [icon, setIcon] = useState(<Tag text="one" />);
+       const last = useRef(null)`,
+      `{icon}{dialog ? dialog.run(1) : 'none'}{last.current?.()}
+       <Button onClick={() => { const n = 5; setDialog({ run: (x) => x + n }); setIcon(<Tag text="two" />); last.current = () => 'ref'; }} />`,
+    );
+    const program = new Program(source).use('Button', 'onClick');
+    program.load(`${source}\n// more`);
+    expect(program.text).toBe('6ref');
+    expect(program.find('Tag')?.p?.text).toBe('two');
+  });
+
+  test('that fails leaves the choice in the one before', () => {
+    const source = (extra: string) =>
+      `const ITEMS = [{ n: 'a' }, { n: 'b' }];
+       ${app('const [sel, setSel] = useState(null)', `{ITEMS.map((i) => i.n + (i === sel ? '*' : ''))}<Button onClick={() => setSel(ITEMS[1])} />${extra}`)}`;
+    const program = new Program(source('')).use('Button', 'onClick');
+    expect(program.load(source('{missing}')).result.error).toBeDefined();
+    expect(program.call('no such handler').text).toBe('ab*');
+    expect(program.load(source('{"!"}')).text).toBe('ab*!');
   });
 });
 
@@ -175,6 +294,8 @@ describe('another sandbox', () => {
     // The program makes this function again by itself.
     expect(withFunction('setN(2)')).toMatchObject({ lossy: false });
     expect(withFunction('setF(() => () => 2)')).toMatchObject({ lossy: true });
+    const ref = new Program(app('useRef(() => 1)', 'x'));
+    expect(ref.result.drawing).toMatchObject({ lossy: false });
   });
 
   test('gets no state that is too large', () => {

@@ -126,14 +126,44 @@ describe('the bridge', () => {
     }
   });
 
-  test('refuses very long input and endless formatters', () => {
+  // The browser visits every place of a list, and nothing can stop it.
+  test('never passes on anything that takes long', () => {
     const make = createFormatters();
-    const long = JSON.stringify([Array(1000).fill('en')]);
+    const start = performance.now();
+    for (const locales of [
+      { length: 1e15 },
+      [{ length: 1e15 }],
+      ['x'.repeat(101)],
+      Array(21).fill('en'),
+      [1],
+    ]) {
+      const setup = JSON.stringify([locales]);
+      expect(() => make('NumberFormat.format', setup)).toThrow(TypeError);
+    }
+    const long = JSON.stringify([null, { a: 'x'.repeat(3000) }]);
     expect(() => make('NumberFormat.format', long)).toThrow(RangeError);
-    const { use } = make('Collator.compare', '["en"]');
-    expect(() => use('x'.repeat(200_000), 'y')).toThrow(RangeError);
-    expect(() => {
-      for (let i = 0; i < 1000; i++) make('Collator.compare', '["en"]');
-    }).toThrow(RangeError);
+    const options = JSON.stringify([null, { style: { length: 1e15 } }]);
+    expect(make('NumberFormat.format', options).use(1)).toBe('1');
+
+    const list = make('ListFormat.format', '["en"]');
+    expect(() => list.use('{"length":1e15}')).toThrow(TypeError);
+    expect(() => list.use(`["${'x'.repeat(30_000)}"]`)).toThrow(RangeError);
+    const [a, b] = ['\u0301\u0323', '\u0323\u0301'].map(
+      (marks) => `Z${marks.repeat(100_000)}`,
+    ) as [string, string];
+    make('Collator.compare', '["en"]').use(a, b);
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+
+  test('never runs out of formats', () => {
+    const program = new Program(
+      `const texts = Array.from({ length: 500 }, (_, i) =>
+         (1234.5678).toLocaleString('en', { maximumFractionDigits: i % 4, minimumIntegerDigits: 1 + (i % 21), useGrouping: i < 250 }));
+       const kept = new Intl.NumberFormat('en');
+       for (let i = 1; i <= 21; i++) for (let k = 0; k < 9; k++) (1).toLocaleString('en', { minimumIntegerDigits: i, maximumFractionDigits: k });
+       export default () => <Text content={kept.format(1234) + ' ' + texts[0] + ' ' + (1234567n).toLocaleString()} />;`,
+    );
+    expect(program.result.error).toBeUndefined();
+    expect(program.text).toBe('1,234 1,235 1,234,567');
   });
 });

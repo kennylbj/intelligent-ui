@@ -5,7 +5,7 @@ export interface Slot {
   kind: 'state' | 'ref' | 'memo' | 'effect';
   value?: unknown;
   deps?: unknown[] | undefined;
-  /** The value of a ref or a state before anything changed it. */
+  /** What a state or a ref held before anything changed it. */
   first?: unknown;
   /**
    * From an earlier version of the program, or from another Worker. Its hook
@@ -16,24 +16,89 @@ export interface Slot {
 
 export type Slots = Map<string, Slot>;
 
-/** Functions, class instances and the like: only this run can hold them. */
+/*
+ * The state of a program goes on in a longer version of it, or in another
+ * Worker. Both evaluate the program again, which makes its constants anew. So
+ * the state is written down, and read again after that: an object that belongs
+ * to a constant is written as its place there, `ITEMS[1]`, and becomes the
+ * object that the new version has in this place.
+ *
+ * Programs compare with `===`: `selected` has to stay one of the `rows`. That
+ * is why an object that was met before becomes a reference as well. References
+ * count the objects in the order in which they are first met.
+ */
+
+/** The top-level names of a program with their values. */
+export type Constants = Map<string, unknown>;
+
+/** Where an object was found: in which other one, or in no other. */
+type Place = [parent: object | null, key: string];
+
+const MAX_VALUES = 50_000;
+
+const isPlain = (value: object): value is Record<string, unknown> => {
+  if (Array.isArray(value)) return true;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/** The places of all objects and functions in the constants. */
+export const findPlaces = (constants: Constants): Map<object, Place> => {
+  const places = new Map<object, Place>();
+  const queue: object[] = [];
+  let left = MAX_VALUES;
+  const visit = (value: unknown, parent: object | null, key: string) => {
+    left--;
+    const isObject = typeof value === 'object' && value !== null;
+    if (!isObject && typeof value !== 'function') return;
+    if (places.has(value)) return;
+    places.set(value, [parent, key]);
+    if (isObject && isPlain(value)) queue.push(value);
+  };
+  for (const [name, value] of constants) visit(value, null, name);
+  // Grows while it is read.
+  for (const object of queue) {
+    for (const [key, item] of Object.entries(object)) {
+      if (left <= 0) return places;
+      visit(item, object, key);
+    }
+  }
+  return places;
+};
+
+/** Functions, class instances and the like, which can't be written down. */
 class NotData extends Error {}
 
 type IsElement = (value: unknown) => boolean;
 
-const MAX_VALUES = 50_000;
-
 /**
  * JSON with room for what programs keep in state besides plain data. Tagged
  * values are `{ $: tag, v }`; a program's own object with a `$` is wrapped.
- *
- * An object that was met before becomes a reference, because programs compare
- * with `===`: `selected` has to stay one of the `rows`. References count the
- * objects in the order in which they are first met.
  */
-const createEncoder = (isElement: IsElement) => {
+const createEncoder = (
+  places: Map<object, Place>,
+  isElement: IsElement,
+  held: unknown[] | undefined,
+) => {
   const met = new Map<object, number>();
   let left = MAX_VALUES;
+  let isHolding = false;
+
+  /** Something that isn't data goes on as it is, if it stays in this Worker. */
+  const hold = (value: unknown) => {
+    if (!held || !isHolding) throw new NotData();
+    return { $: 'held', v: held.push(value) - 1 };
+  };
+
+  const pathTo = (value: object): string[] => {
+    const path: string[] = [];
+    for (let at: object | null = value; at; ) {
+      const [parent, key] = places.get(at) as Place;
+      path.unshift(key);
+      at = parent;
+    }
+    return path;
+  };
 
   const encode = (value: unknown): unknown => {
     if (--left < 0) throw new NotData();
@@ -48,37 +113,52 @@ const createEncoder = (isElement: IsElement) => {
       case 'undefined':
         return { $: 'undefined' };
       case 'object':
+      case 'function':
         break;
       default:
-        throw new NotData();
+        return hold(value);
     }
     if (value === null) return null;
+    if (places.has(value)) return { $: 'constant', v: pathTo(value) };
     const reference = met.get(value);
     if (reference !== undefined) return { $: 'same', v: reference };
-    if (isElement(value)) throw new NotData();
-    met.set(value, met.size);
+    if (typeof value === 'function' || isElement(value)) return hold(value);
 
-    if (Array.isArray(value)) return Array.from(value, encode);
-    if (value instanceof Date) return { $: 'date', v: value.getTime() };
-    if (value instanceof Set) return { $: 'set', v: Array.from(value, encode) };
-    if (value instanceof Map) {
+    const isList = Array.isArray(value);
+    const tag =
+      value instanceof Date
+        ? 'date'
+        : value instanceof Set
+          ? 'set'
+          : value instanceof Map
+            ? 'map'
+            : null;
+    if (!tag && !isPlain(value)) return hold(value);
+    met.set(value, met.size);
+    if (isList) return Array.from(value, encode);
+    if (tag === 'date') return { $: tag, v: (value as Date).getTime() };
+    if (tag === 'set')
+      return { $: tag, v: Array.from(value as Set<unknown>, encode) };
+    if (tag === 'map') {
       return {
-        $: 'map',
-        v: Array.from(value, ([key, item]) => [encode(key), encode(item)]),
+        $: tag,
+        v: Array.from(value as Map<unknown, unknown>, ([key, item]) => [
+          encode(key),
+          encode(item),
+        ]),
       };
     }
-    const proto = Object.getPrototypeOf(value);
-    if (proto !== Object.prototype && proto !== null) throw new NotData();
     const object = Object.fromEntries(
       Object.entries(value).map(([key, item]) => [key, encode(item)]),
     );
     return '$' in value ? { $: 'object', v: object } : object;
   };
 
-  /** Returns undefined for something that isn't data. */
-  return (value: unknown): unknown => {
+  /** Returns undefined for something that can't be written down. */
+  return (value: unknown, mayHold: boolean): unknown => {
     const start = met.size;
     left = MAX_VALUES;
+    isHolding = mayHold;
     try {
       return encode(value);
     } catch (error) {
@@ -89,10 +169,19 @@ const createEncoder = (isElement: IsElement) => {
   };
 };
 
-const createDecoder = () => {
+const createDecoder = (constants: Constants, held: unknown[]) => {
   const met: object[] = [];
   const add = <T extends object>(value: T): T => {
     met.push(value);
+    return value;
+  };
+
+  const find = ([name = '', ...keys]: string[]): unknown => {
+    let value = constants.get(name);
+    for (const key of keys) {
+      if (typeof value !== 'object' || value === null) return undefined;
+      value = Object.getOwnPropertyDescriptor(value, key)?.value;
+    }
     return value;
   };
 
@@ -108,6 +197,10 @@ const createDecoder = () => {
         return Number(value.v);
       case 'undefined':
         return undefined;
+      case 'constant':
+        return find(value.v);
+      case 'held':
+        return held[value.v];
       case 'same':
         return met[value.v];
       case 'date':
@@ -145,50 +238,77 @@ const createDecoder = () => {
 const contentOf = ({ kind, value }: Slot): unknown =>
   kind === 'ref' ? (value as { current: unknown }).current : value;
 
-const write = (slots: Slots, isElement: IsElement, memos: boolean) => {
-  const encode = createEncoder(isElement);
+export interface SavedSlots {
+  text: string;
+  /** Something that the user may have changed is missing. */
+  lossy: boolean;
+}
+
+/**
+ * Writes the slots down. What isn't data goes to `held`; without that list it
+ * is left out, and its hook starts again.
+ */
+export const writeSlots = (
+  slots: Slots,
+  places: Map<object, Place>,
+  isElement: IsElement,
+  { memos = true, held }: { memos?: boolean; held?: unknown[] } = {},
+): SavedSlots => {
+  const encode = createEncoder(places, isElement, held);
   const saved: unknown[] = [];
   let lossy = false;
   for (const [key, slot] of slots) {
-    if (slot.kind === 'effect') {
-      saved.push([key, slot.kind]);
-    } else if (slot.kind !== 'memo' || memos) {
+    const { kind, deps } = slot;
+    if (kind === 'effect') {
+      saved.push([key, kind]);
+    } else if (kind === 'memo') {
+      // Never held: a function remembers the objects of its own version.
+      const value = memos ? encode(slot.value, false) : undefined;
+      const inputs = value === undefined ? undefined : encode(deps, false);
+      if (inputs !== undefined) saved.push([key, kind, value, inputs]);
+    } else {
       const content = contentOf(slot);
-      const encoded = encode(content);
-      if (encoded !== undefined) {
-        saved.push([key, slot.kind, encoded]);
-      } else if (slot.kind !== 'memo' && !Object.is(content, slot.first)) {
-        // The program can't make this value again by itself.
-        lossy = true;
-      }
+      const isChanged = !Object.is(content, slot.first);
+      const value = encode(content, isChanged);
+      if (value !== undefined) saved.push([key, kind, value]);
+      // The program can't make this value again by itself.
+      else if (isChanged) lossy = true;
     }
   }
   return { text: JSON.stringify(saved), lossy };
 };
 
-export interface SavedSlots {
-  /** Null when it would be too long. */
-  text: string | null;
-  /** Something that the user may have changed is missing. */
-  lossy: boolean;
-}
-
-export const saveSlots = (slots: Slots, isElement: IsElement): SavedSlots => {
+/** The state for another Worker. The text is null when it would be too long. */
+export const saveSlots = (
+  slots: Slots,
+  places: Map<object, Place>,
+  isElement: IsElement,
+): { text: string | null; lossy: boolean } => {
   for (const memos of [true, false]) {
-    const saved = write(slots, isElement, memos);
+    const saved = writeSlots(slots, places, isElement, { memos });
     if (saved.text.length <= LIMITS.state) return saved;
   }
   return { text: null, lossy: true };
 };
 
-export const restoreSlots = (text: string): Slots => {
-  const decode = createDecoder();
+export const readSlots = (
+  text: string,
+  constants: Constants,
+  held: unknown[] = [],
+): Slots => {
+  const decode = createDecoder(constants, held);
   return new Map(
     JSON.parse(text).map(
-      ([key, kind, encoded]: [string, Slot['kind'], unknown]) => {
+      ([key, kind, encoded, inputs]: [
+        string,
+        Slot['kind'],
+        unknown,
+        unknown,
+      ]) => {
         const content = decode(encoded);
         const value = kind === 'ref' ? { current: content } : content;
-        return [key, { kind, value }];
+        const deps = decode(inputs) as unknown[] | undefined;
+        return [key, { kind, value, deps, kept: true }];
       },
     ),
   );
@@ -197,93 +317,3 @@ export const restoreSlots = (text: string): Slots => {
 /** Copies the slots. Objects inside stay the same, as programs expect. */
 export const copySlots = (slots: Slots): Slots =>
   new Map([...slots].map(([key, slot]) => [key, { ...slot }]));
-
-/**
- * Whether two values have the same content. Functions and elements of two
- * versions of a program can't be compared and count as the same. Notes in
- * `pairs` which object of `b` stands for which one of `a`.
- */
-export const alike = (
-  a: unknown,
-  b: unknown,
-  pairs: Map<object, object>,
-  depth = 0,
-): boolean => {
-  if (Object.is(a, b)) return true;
-  if (typeof a === 'function') return typeof b === 'function';
-  if (
-    typeof a !== 'object' ||
-    typeof b !== 'object' ||
-    a === null ||
-    b === null ||
-    depth > 20 ||
-    Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)
-  ) {
-    return false;
-  }
-  let same: boolean;
-  if (a instanceof Date) {
-    same = a.getTime() === (b as Date).getTime();
-  } else if (a instanceof Set || a instanceof Map) {
-    same = alike([...a], [...(b as Set<unknown>)], pairs, depth + 1);
-  } else {
-    const [mine, others] = [a, b] as Record<string, unknown>[];
-    const keys = Object.keys(a);
-    same = keys.length === Object.keys(b).length;
-    for (const key of keys) {
-      if (!Object.hasOwn(b, key)) same = false;
-      // Goes on after a difference, to find the parts that are the same.
-      else if (!alike(mine?.[key], others?.[key], pairs, depth + 1))
-        same = false;
-    }
-  }
-  if (same) pairs.set(a, b);
-  return same;
-};
-
-/**
- * Puts the new objects in the place of the old ones, wherever the state still
- * holds an old one: `selected` has to be one of the `rows` that are drawn now.
- * Returns whether there were any.
- */
-export const relink = (slots: Slots, pairs: Map<object, object>): boolean => {
-  const met = new Set<object>(pairs.values());
-  let found = false;
-  const renew = (value: unknown): unknown => {
-    if (typeof value !== 'object' || value === null) return value;
-    const next = pairs.get(value);
-    if (next) {
-      found = true;
-      return next;
-    }
-    if (met.has(value) || Object.isFrozen(value)) return value;
-    met.add(value);
-    if (value instanceof Set) {
-      const items = [...value].map(renew);
-      value.clear();
-      for (const item of items) value.add(item);
-    } else if (value instanceof Map) {
-      const entries = [...value].map(([key, item]) => [
-        renew(key),
-        renew(item),
-      ]);
-      value.clear();
-      for (const [key, item] of entries) value.set(key, item);
-    } else {
-      const proto = Object.getPrototypeOf(value);
-      if (Array.isArray(value) || proto === Object.prototype) {
-        const object = value as Record<string, unknown>;
-        for (const [key, item] of Object.entries(object)) {
-          const other = renew(item);
-          if (other !== item) object[key] = other;
-        }
-      }
-    }
-    return value;
-  };
-  for (const slot of slots.values()) {
-    slot.value = renew(slot.value);
-    slot.deps = renew(slot.deps) as unknown[] | undefined;
-  }
-  return found;
-};

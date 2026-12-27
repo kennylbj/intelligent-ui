@@ -11,13 +11,14 @@ import type {
 } from '../../core/protocol.js';
 import { installIntl, type MakeFormatter, type UseFormatter } from './intl.js';
 import {
-  alike,
+  type Constants,
   copySlots,
-  relink,
-  restoreSlots,
+  findPlaces,
+  readSlots,
   type Slot,
   type Slots,
   saveSlots,
+  writeSlots,
 } from './state.js';
 
 /*
@@ -68,6 +69,11 @@ interface Run {
   slots: Slots;
   handlers: Map<string, Handler>;
   cleanups: Map<string, () => unknown>;
+  /** Setters and dispatchers: the same ones in every drawing, as in React. */
+  setters: Map<string, Handler>;
+  reducers: Map<string, Handler>;
+  /** Where to find the objects of the program's constants. */
+  places: ReturnType<typeof findPlaces>;
 }
 
 const newRun = (): Run => ({
@@ -75,12 +81,12 @@ const newRun = (): Run => ({
   slots: new Map(),
   handlers: new Map(),
   cleanups: new Map(),
+  setters: new Map(),
+  reducers: new Map(),
+  places: new Map(),
 });
 
 let run = newRun();
-/** Setters and dispatchers: the same function in every drawing, as in React. */
-let setters = new Map<string, Handler>();
-let reducers = new Map<string, Handler>();
 
 /**
  * A copy of the run at a drawing. The page may refuse a drawing, and an
@@ -100,8 +106,6 @@ let pass = {
   nodes: 0,
   values: 0,
 };
-/** Objects of an earlier version, and those that stand for them now. */
-let renewed = new Map<object, object>();
 let owner = '';
 let cursor = 0;
 let dirty = false;
@@ -146,26 +150,16 @@ const nextKey = (): string => {
   return key;
 };
 
-/**
- * The slot of a hook. `create` makes the first value. A slot from an earlier
- * version of the program or from another Worker keeps its value, but when
- * nothing has changed it, the new value takes its place: it has the same
- * content, and is the one that the rest of the program compares with.
- */
+/** The slot of a hook. `create` fills a new one. */
 const useSlot = (
   kind: Slot['kind'],
-  create: () => unknown,
-  adopt: (slot: Slot, first: unknown) => void,
+  create: () => Omit<Slot, 'kind'>,
 ): [Slot, string] => {
   const key = nextKey();
   let slot = run.slots.get(key);
   if (slot?.kind !== kind) {
-    const value = create();
-    slot = { kind, value, first: value };
+    slot = { kind, ...create() };
     run.slots.set(key, slot);
-  } else if (slot.kept) {
-    slot.kept = false;
-    adopt(slot, create());
   }
   return [slot, key];
 };
@@ -180,15 +174,11 @@ const once = (map: Map<string, Handler>, key: string, make: () => Handler) => {
 };
 
 const useState = (initial?: unknown) => {
-  const [slot, key] = useSlot(
-    'state',
-    () => (typeof initial === 'function' ? initial() : initial),
-    (kept, first) => {
-      kept.first = first;
-      if (alike(kept.value, first, renewed)) kept.value = first;
-    },
-  );
-  const set = once(setters, key, () => (next: unknown) => {
+  const [slot, key] = useSlot('state', () => {
+    const value = typeof initial === 'function' ? initial() : initial;
+    return { value, first: value };
+  });
+  const set = once(run.setters, key, () => (next: unknown) => {
     // Looked up again: the slots may have been restored in the meantime.
     const now = run.slots.get(key);
     if (!now) return;
@@ -210,26 +200,19 @@ const useReducer = (
     unknown,
     Handler,
   ];
-  reducers.set(id, reducer as Handler);
+  run.reducers.set(id, reducer as Handler);
   const dispatch = once(
-    setters,
+    run.setters,
     `${id}:dispatch`,
     () => (action: unknown) =>
-      set((current: unknown) => reducers.get(id)?.(current, action)),
+      set((current: unknown) => run.reducers.get(id)?.(current, action)),
   );
   return [state, dispatch];
 };
 
 const useRef = (initial: unknown) =>
-  useSlot(
-    'ref',
-    () => ({ current: initial }),
-    (kept, first) => {
-      const ref = kept.value as { current: unknown };
-      kept.first = (first as typeof ref).current;
-      if (alike(ref.current, kept.first, renewed)) ref.current = kept.first;
-    },
-  )[0].value;
+  useSlot('ref', () => ({ value: { current: initial }, first: initial }))[0]
+    .value;
 
 const sameDeps = (a: unknown[] | undefined, b: unknown[] | undefined) =>
   a !== undefined &&
@@ -238,19 +221,15 @@ const sameDeps = (a: unknown[] | undefined, b: unknown[] | undefined) =>
   a.every((value, i) => Object.is(value, b[i]));
 
 const useMemo = (create: () => unknown, deps?: unknown[]) => {
-  let fresh = false;
-  const [slot] = useSlot(
-    'memo',
-    () => {
-      fresh = true;
-      return create();
-    },
-    (kept, first) => {
-      if (alike(kept.value, first, renewed)) kept.value = first;
-    },
-  );
-  if (!fresh && !sameDeps(slot.deps, deps)) slot.value = create();
-  slot.deps = deps;
+  let isNew = false;
+  const [slot] = useSlot('memo', () => {
+    isNew = true;
+    return { value: create(), deps };
+  });
+  if (!isNew && !sameDeps(slot.deps, deps)) {
+    slot.value = create();
+    slot.deps = deps;
+  }
   return slot.value;
 };
 
@@ -258,17 +237,12 @@ const useCallback = (callback: unknown, deps?: unknown[]) =>
   useMemo(() => callback, deps);
 
 const useEffect = (effect: () => unknown, deps?: unknown[]) => {
-  let kept = false;
-  const [slot, key] = useSlot(
-    'effect',
-    () => undefined,
-    () => {
-      // It ran before the last drawing, and what it did is in the state.
-      kept = true;
-    },
-  );
-  if (kept) slot.deps = deps;
-  else if (!sameDeps(slot.deps, deps)) {
+  const [slot, key] = useSlot('effect', () => ({}));
+  if (slot.kept) {
+    // It ran before the last drawing, and what it did is in the state.
+    slot.kept = false;
+    slot.deps = deps;
+  } else if (!sameDeps(slot.deps, deps)) {
     pass.effects.push({ slot, key, run: effect, deps });
   }
 };
@@ -465,7 +439,7 @@ const forgetUnmounted = () => {
     run.cleanups.get(key)?.();
     run.cleanups.delete(key);
     run.slots.delete(key);
-    setters.delete(key);
+    run.setters.delete(key);
   }
 };
 
@@ -486,10 +460,6 @@ const draw = (): Node => {
       values: 0,
     };
     tree = drawElement(app, '0', '', 0);
-    if (renewed.size > 0) {
-      if (relink(run.slots, renewed)) dirty = true;
-      renewed = new Map();
-    }
     if (!dirty) runEffects();
     if (!dirty) forgetUnmounted();
     if (!dirty) break;
@@ -499,6 +469,8 @@ const draw = (): Node => {
 };
 
 const describe = (error: unknown, code: ErrorCode): Failure => {
+  // Without any memory left, QuickJS throws null.
+  if (error === null) return { code: 'limit', message: 'Out of memory' };
   let message = 'Unknown error';
   try {
     message =
@@ -513,9 +485,8 @@ const describe = (error: unknown, code: ErrorCode): Failure => {
 };
 
 const takeSnapshot = (): Snapshot => ({
-  App: run.App,
+  ...run,
   slots: copySlots(run.slots),
-  handlers: run.handlers,
   cleanups: new Map(run.cleanups),
   refs: new Map(
     [...run.slots]
@@ -537,7 +508,7 @@ const begin = () => {
 
 const finish = (tree: Node): string => {
   sent = takeSnapshot();
-  const { text, lossy } = saveSlots(run.slots, isElement);
+  const { text, lossy } = saveSlots(run.slots, run.places, isElement);
   const drawing: Drawing = {
     tree,
     state: text,
@@ -558,7 +529,6 @@ export const recover = (): void => {
   sent = null;
   calling = false;
   owner = '';
-  renewed = new Map();
   if (!shown) {
     run = newRun();
     return;
@@ -577,7 +547,7 @@ export const recover = (): void => {
 type Program = (
   module: { exports: { default?: unknown } },
   exports: object,
-  require: () => unknown,
+  require: (name: string) => unknown,
 ) => void;
 
 /**
@@ -593,29 +563,41 @@ export const load = (
 ): string => {
   begin();
   try {
-    const kept = state === null ? copySlots(run.slots) : restoreSlots(state);
-    const next = newRun();
-    if (fresh) {
-      setters = new Map();
-      reducers = new Map();
-    } else {
-      next.slots = kept;
-      next.cleanups = new Map(run.cleanups);
-      for (const slot of kept.values()) slot.kept = true;
-    }
-    run = next;
-
+    const before = run;
+    run = newRun();
     const module: { exports: { default?: unknown } } = { exports: {} };
     // Whatever a program imports, it gets React and the components.
     const library = {
       ...React,
       ...Object.fromEntries(names.map((name) => [name, name])),
     };
-    program(module, module.exports, () => library);
+    // See compile.ts.
+    const constants: Constants = new Map();
+    const registry = {
+      default: {
+        register: (value: unknown, name: string) => constants.set(name, value),
+      },
+      leaveModule: quiet,
+    };
+    program(module, module.exports, (name) =>
+      name === 'react-hot-loader' ? registry : library,
+    );
     if (typeof module.exports.default !== 'function') {
       return fail(new Error('No component to draw'), 'compile');
     }
     run.App = module.exports.default as Component;
+    run.places = findPlaces(constants);
+
+    if (state !== null) {
+      run.slots = readSlots(state, constants);
+    } else if (!fresh) {
+      const held: unknown[] = [];
+      const { slots, places, cleanups, setters } = before;
+      const { text } = writeSlots(slots, places, isElement, { held });
+      run.slots = readSlots(text, constants, held);
+      run.cleanups = new Map(cleanups);
+      run.setters = new Map(setters);
+    }
     return finish(draw());
   } catch (error) {
     return fail(error, 'render');
@@ -646,6 +628,8 @@ export const settle = (): string => {
   }
 };
 
+const quiet = () => {};
+
 const startTransition = (change: Handler): void => {
   change();
 };
@@ -670,8 +654,6 @@ const React = {
   useTransition: () => [false, startTransition],
   startTransition,
 };
-
-const quiet = () => {};
 
 /** Called once, before any program. */
 export const install = (make: MakeFormatter, use: UseFormatter): void => {
