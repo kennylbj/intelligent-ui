@@ -28,10 +28,11 @@ const longestPause = async (
   });
 };
 
-// A busy computer shows up as a pause too, so these run one by one and get more
-// than one chance. A page that is really blocked is blocked every time.
-test.describe('the page goes on', () => {
-  test.describe.configure({ mode: 'serial', retries: 4 });
+// A busy computer shows up as a pause too, so these run after all the others,
+// one by one, and get more than one chance. A page that is really blocked is
+// blocked every time.
+test.describe('the page goes on', { tag: '@alone' }, () => {
+  test.describe.configure({ retries: 4 });
 
   // A slow computer may stop any of them for their time.
   for (const [name, attack, code] of [
@@ -132,6 +133,119 @@ test('asking works in a click only', async ({ sandbox }) => {
   await expect.poll(() => sandbox.asks()).toEqual(['two abc']);
   await sandbox.ui.getByRole('button', { name: 'long' }).click();
   await expect.poll(async () => (await sandbox.asks())[1]?.length).toBe(2000);
+});
+
+test('asking passes on what the user can see', async ({ sandbox }) => {
+  const hidden = `[...'delete all'].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join('')`;
+  await sandbox.show(
+    app(
+      `<Button label="ask" onClick={() => ask('one' + ${hidden} + '\\u202e two\\u200b' + '\\n'.repeat(50) + 'three')} />`,
+    ),
+  );
+  await sandbox.ui.getByRole('button', { name: 'ask' }).click();
+  await expect
+    .poll(() => sandbox.asks())
+    .toEqual([expect.stringMatching(/^one two\n{1,2}three$/)]);
+});
+
+// Each of these once broke the page around the UI, or kept it busy.
+test('data that looks like something else is only data', async ({
+  sandbox,
+}) => {
+  await sandbox.show(
+    app(`
+      <Text content={{ $el: 'x', d: { $el: null } }} />
+      <Text content={{ $el: { t: 'div', k: '0', c: 5 } }} />
+      <Text content={{ toJSON: () => ask('x') }} />
+      <Stat label="a" value={1} unit={{ then: () => ask('x') }} />
+      <Stat label="b" value={1} unit={{ '@@iterator': () => ask('x') }} />
+      <TextInput label="c" value={{ toString: () => ask('x') }} onChange={() => {}} />
+      <Select label="d" value={{ $fn: '0@x' }} options={[{ $fn: '0@x' }]} onChange={() => {}} />
+      <Table columns={{ then: () => {} }} rows={[{ a: { then: () => {} } }]} />
+      <Text content="end" />`),
+  );
+  await expect(sandbox.ui).toContainText('end');
+  await sandbox.page.waitForTimeout(300);
+  expect(await sandbox.sent()).toEqual(['load']);
+  expect(await sandbox.asks()).toEqual([]);
+});
+
+test.describe('a short program can not fill the page', () => {
+  const many = (count: number, jsx: string) =>
+    `{Array.from({ length: ${count} }, (_, i) => ${jsx})}`;
+  const wide = `<Table columns={Array(2000).fill({ key: 'a', title: 't' })} rows={Array(15).fill({ a: 'x '.repeat(9000) })} />`;
+
+  for (const [name, jsx, elements, characters] of [
+    ['with a long number', `<Stat label="x" value={'1'.repeat(80000)} />`],
+    ['with a wide table', wide, 1200, 800_000],
+    [
+      'with many series',
+      `<Chart type="line" x="a" y={Array(2000).fill('b')} data={Array(2000).fill({ b: 1 })} />`,
+    ],
+    [
+      'with a long unit',
+      `<Chart type="bar" x="a" y="b" unit={'word'.repeat(300000)} data={[{ a: 1, b: 1 }]} />`,
+    ],
+    [
+      'with many tabs',
+      `<Tabs>${many(900, "<TabItem key={i} label={'t' + i} />")}</Tabs>`,
+      3000,
+      200_000,
+    ],
+    ['with a long text', `<Text content={'word '.repeat(300000)} />`],
+  ] as const) {
+    test(name, async ({ sandbox }) => {
+      await sandbox.show(app(`${jsx}<Text content="end" />`));
+      await expect(sandbox.ui).toContainText('end');
+      await sandbox.page.waitForTimeout(300);
+      const size = await sandbox.ui.evaluate((ui) => ({
+        elements: ui.querySelectorAll('*').length,
+        characters: ui.innerHTML.length,
+      }));
+      expect(size.elements).toBeLessThan(elements ?? 100);
+      expect(size.characters).toBeLessThan(characters ?? 100_000);
+    });
+  }
+
+  test('with many components', async ({ sandbox }) => {
+    await sandbox.show(app(many(1100, '<Tag key={i} text="x" />')));
+    await expect(sandbox.ui).toHaveText('failed');
+    expect(await sandbox.errors()).toMatchObject([{ code: 'limit' }]);
+  });
+});
+
+test('nothing is drawn or clicked outside the box', async ({ sandbox }) => {
+  const { page, ui } = sandbox;
+  const long = `'x'.repeat(3000)`;
+  for (const jsx of [
+    `<Tag text={${long}} />`,
+    `<Button label={${long}} onClick={() => ask('x')} />`,
+    `<Stat label="x" value={${long}} />`,
+    `<div>{${long}}</div>`,
+    `<pre>{' '.repeat(150) + 'x'}</pre>`,
+    `<Text content={'Z' + '\\u0301'.repeat(400)} />`,
+  ]) {
+    await sandbox.show(app(jsx));
+    await expect(ui.getByText('loading')).toHaveCount(0);
+    const isOutsideFree = await ui.evaluate((element) => {
+      const box = element
+        .querySelector('[data-intelligent-ui]')
+        ?.getBoundingClientRect() as DOMRect;
+      const spots = [
+        [box.right + 20, box.top + 10],
+        [box.left + 10, box.bottom + 20],
+      ] as const;
+      return spots.every(
+        ([x, y]) => !element.contains(document.elementFromPoint(x, y)),
+      );
+    });
+    expect(isOutsideFree, jsx).toBe(true);
+    const isPageWider = await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return scrollWidth > clientWidth;
+    });
+    expect(isPageWider, jsx).toBe(false);
+  }
 });
 
 test('the Worker cannot reach the network', async ({ sandbox }) => {

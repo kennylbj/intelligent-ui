@@ -47,6 +47,11 @@ export class Sandbox {
     return this.page.evaluate(() => window.host.errors);
   }
 
+  /** What was sent to the Workers. */
+  sent() {
+    return this.page.evaluate(() => window.host.sent.map(({ type }) => type));
+  }
+
   workers() {
     return this.page.evaluate(() => window.host.workers);
   }

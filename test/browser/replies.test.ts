@@ -1,5 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './helpers.js';
 
 const replies = readdirSync('fixtures/replies').map((name) => ({
@@ -8,6 +14,42 @@ const replies = readdirSync('fixtures/replies').map((name) => ({
 }));
 
 const PARTS = 12;
+
+/*
+ * The comparison with a direct run can't notice a component that lost a prop,
+ * because both use the components of today. So the text of every reply is kept
+ * too, one line for each piece of it.
+ */
+const TEXTS = 'fixtures/texts';
+const isRecording = process.env.RECORD_TEXTS === '1';
+const isDifferentEveryTime = /new Date\(\)|Date\.now|Math\.random/;
+
+const checkText = async (name: string, source: string, ui: Locator) => {
+  if (isDifferentEveryTime.test(source)) return;
+  const file = `${TEXTS}/${name.replace(/\.jsx$/, '.txt')}`;
+  const text = await ui.evaluate((element) => {
+    const lines: string[] = [];
+    const walk = (node: Node) => {
+      if (node instanceof HTMLElement && node.dataset.chart) {
+        lines.push(node.ariaLabel ?? '');
+      } else if (node instanceof HTMLInputElement) {
+        lines.push(`[${node.value || node.placeholder}]`);
+      } else if (node instanceof Text) {
+        lines.push(node.data);
+      } else {
+        node.childNodes.forEach(walk);
+      }
+    };
+    walk(element);
+    const words = lines.map((line) => line.replace(/\s+/g, ' ').trim());
+    return `${words.filter(Boolean).join('\n')}\n`;
+  });
+  if (isRecording && !existsSync(file)) {
+    mkdirSync(TEXTS, { recursive: true });
+    writeFileSync(file, text);
+  }
+  expect(text, name).toBe(readFileSync(file, 'utf8'));
+};
 
 /** The markup and the pixels of the charts, without generated ids. */
 const look = (page: Page): Promise<string> =>
@@ -72,7 +114,9 @@ for (let part = 0; part < PARTS; part++) {
         await sandbox.show(source);
         await expect(sandbox.ui.getByText('loading'), name).toHaveCount(0);
         expect(await sandbox.errors(), name).toEqual([]);
-        return look(sandbox.page);
+        const markup = await look(sandbox.page);
+        await checkText(name, source, sandbox.ui);
+        return markup;
       };
       const inPage = async () => {
         await direct.evaluate((code) => (window as any).show(code), source);

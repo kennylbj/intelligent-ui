@@ -1,0 +1,95 @@
+{
+  "Stack": {
+    "direction": "data",
+    "row": "data"
+  },
+  "Section": {
+    "title": "data"
+  },
+  "Stat": {
+    "label": "data",
+    "value": "data",
+    "unit": "data",
+    "tone": "data"
+  },
+  "Note": {
+    "text": "data",
+    "tone": "data"
+  },
+  "Text": {
+    "content": "data",
+    "muted": "data"
+  },
+  "Tag": {
+    "text": "data",
+    "color": "data"
+  },
+  "Table": {
+    "columns": "data",
+    "rows": "data"
+  },
+  "Chart": {
+    "type": "data",
+    "data": "data",
+    "x": "data",
+    "y": "data",
+    "unit": "data"
+  },
+  "Tabs": {
+    "value": "data",
+    "onChange": "change"
+  },
+  "TabItem": {
+    "value": "data",
+    "label": "data"
+  },
+  "Steps": {
+    "items": "data",
+    "current": "data"
+  },
+  "Slider": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change",
+    "min": "data",
+    "max": "data",
+    "step": "data",
+    "unit": "data"
+  },
+  "NumberInput": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change",
+    "min": "data",
+    "max": "data",
+    "step": "data",
+    "unit": "data"
+  },
+  "Select": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change",
+    "options": "data"
+  },
+  "Switch": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change"
+  },
+  "Checkbox": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change"
+  },
+  "TextInput": {
+    "label": "data",
+    "value": "data",
+    "onChange": "change",
+    "placeholder": "data"
+  },
+  "Button": {
+    "label": "data",
+    "onClick": "action",
+    "primary": "data"
+  }
+}

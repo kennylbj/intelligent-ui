@@ -173,14 +173,23 @@ test.describe('a growing reply', () => {
   });
 });
 
-test('one broken component is left out', async ({ sandbox }) => {
+test('a chart on a hidden tab fills its place once it is shown', async ({
+  sandbox,
+}) => {
   await sandbox.show(
     app(
-      '<Text content="before" /><Select label="x" value="a" options={[{ value: {}, label: { toString: 1 } }]} onChange={() => {}} /><Text content="after" />',
+      `<Tabs>
+         <TabItem label="First"><Text content="one" /></TabItem>
+         <TabItem label="Second"><Chart type="bar" x="a" y="b" data={[{ a: 'p', b: 1 }]} /></TabItem>
+       </Tabs>`,
     ),
   );
-  await expect(sandbox.ui).toContainText('before');
-  await expect(sandbox.ui).toContainText('after');
+  await expect(sandbox.ui.locator('[data-chart] > div')).toBeAttached();
+  await sandbox.ui.getByRole('tab', { name: 'Second' }).click();
+  const canvas = sandbox.ui.locator('canvas');
+  await expect
+    .poll(async () => (await canvas.boundingBox())?.width)
+    .toBeGreaterThan(300);
 });
 
 test('many UIs share a few Workers and keep their state', async ({

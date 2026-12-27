@@ -19,16 +19,23 @@ export interface SandboxPage {
   show(list: Shown[]): void;
   asks: string[];
   errors: Failure[];
+  /** Messages to the Workers. */
+  sent: { type: string }[];
   /** Workers that are running now, and the most there ever were. */
   workers: { now: number; most: number };
 }
 
 const workers = { now: 0, most: 0 };
+const sent: SandboxPage['sent'] = [];
 const CountedWorker = class extends Worker {
   constructor(...args: ConstructorParameters<typeof Worker>) {
     super(...args);
     workers.now += 1;
     workers.most = Math.max(workers.most, workers.now);
+  }
+  override postMessage(message: { type: string }) {
+    sent.push(message);
+    super.postMessage(message);
   }
   override terminate() {
     workers.now -= 1;
@@ -43,6 +50,7 @@ const App = () => {
     show,
     asks: [],
     errors: [],
+    sent,
     workers,
   }));
   useEffect(() => {
