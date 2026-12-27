@@ -1,16 +1,22 @@
-import { Empty, theme } from 'antd';
+import { Empty, Flex, Typography, theme } from 'antd';
 import type { ECharts } from 'echarts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ChartData,
+  type ChartTheme,
   chartOption,
+  type LegendItem,
+  legendOf,
   type Measure,
   readChart,
 } from '../chartOption.js';
-import type { Props } from '../read.js';
-import { useBlockStyle } from './layout.js';
+import { text } from '../locale/zh/text.js';
+import { type Props, toList } from '../read.js';
+import { Cut, useBlockStyle } from './layout.js';
 
 const HEIGHT = 260;
+/** Of a pie whose names are below it and not around it. */
+const LOW = 180;
 
 /** Whether a colour of the theme is a dark one. */
 const isDark = (color: string): boolean => {
@@ -26,11 +32,55 @@ const measureIn = (font: string): Measure => {
   return (text) => context?.measureText(text).width ?? 12 * text.length;
 };
 
+/**
+ * Names of the colours. Not drawn by ECharts, because the names come from the
+ * program: here they wrap, however long and however many they are.
+ */
+const Legend = ({ items }: { items: LegendItem[] }) => {
+  const { token } = theme.useToken();
+  return (
+    <Flex wrap justify="center" gap="4px 16px">
+      {items.map(({ key, name, color }) => (
+        <Flex key={key} gap={6} align="baseline">
+          <span
+            style={{ flex: 'none', width: 8, height: 8, background: color }}
+          />
+          <Typography.Text
+            type="secondary"
+            style={{ fontSize: token.fontSizeSM }}
+          >
+            {name}
+          </Typography.Text>
+        </Flex>
+      ))}
+    </Flex>
+  );
+};
+
+const Nothing = ({ why }: { why?: string }) => (
+  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={why} />
+);
+
 const Plot = ({ chart }: { chart: ChartData }) => {
   const box = useRef<HTMLDivElement>(null);
   const [plot, setPlot] = useState<ECharts | null>(null);
   const [width, setWidth] = useState(0);
+  const [isMissing, setMissing] = useState(false);
   const { token } = theme.useToken();
+  const look = useMemo<ChartTheme>(
+    () => ({
+      dark: isDark(token.colorBgContainer),
+      surface: token.colorBgContainer,
+      ink: token.colorText,
+      quiet: token.colorTextSecondary,
+      line: token.colorBorderSecondary,
+      font: token.fontFamily,
+    }),
+    [token],
+  );
+  const measure = useMemo(() => measureIn(look.font), [look.font]);
+  const legend = legendOf(chart, look, width, measure);
+  const height = chart.type === 'pie' && legend ? LOW : HEIGHT;
 
   useEffect(() => {
     const element = box.current;
@@ -42,15 +92,19 @@ const Plot = ({ chart }: { chart: ChartData }) => {
       // Zero while the chart is on a hidden tab.
       if (element.clientWidth > 0) made?.resize({ width: 'auto' });
     });
-    void import('echarts').then((echarts) => {
+    observer.observe(element);
+    const start = (echarts: typeof import('echarts')) => {
       if (gone) return;
       made = echarts.init(element, null, {
         locale: 'ZH',
         width: element.clientWidth ? undefined : 1,
-        height: HEIGHT,
       });
-      observer.observe(element);
       setPlot(made);
+    };
+    import('echarts').then(start).catch((error: unknown) => {
+      // Mostly a page that was open while a new version was deployed.
+      setMissing(true);
+      reportError(error);
     });
     return () => {
       gone = true;
@@ -63,36 +117,28 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   const data = JSON.stringify(chart);
   useEffect(() => {
     if (!plot || width === 0) return;
-    const option = chartOption(
-      JSON.parse(data),
-      {
-        dark: isDark(token.colorBgContainer),
-        surface: token.colorBgContainer,
-        ink: token.colorText,
-        quiet: token.colorTextSecondary,
-        line: token.colorBorderSecondary,
-        font: token.fontFamily,
-      },
-      width,
-      measureIn(token.fontFamily),
-    );
+    plot.resize({ width: 'auto', height });
+    const option = chartOption(JSON.parse(data), look, width, measure);
     plot.setOption(option, { notMerge: true });
-  }, [plot, data, width, token]);
+  }, [plot, data, width, height, look, measure]);
 
+  const style = useBlockStyle();
+  if (isMissing) return <Nothing why={text.noChart} />;
   return (
-    <div
-      ref={box}
-      data-chart={chart.type}
-      style={{ ...useBlockStyle(), height: HEIGHT }}
-    />
+    <div style={style}>
+      <div ref={box} data-chart={chart.type} style={{ height }} />
+      {legend && <Legend items={legend} />}
+    </div>
   );
 };
 
 export const Chart = (props: Props<'Chart'>) => {
   const chart = readChart(props);
-  return chart ? (
-    <Plot chart={chart} />
-  ) : (
-    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+  if (!chart) return <Nothing />;
+  return (
+    <>
+      <Plot chart={chart} />
+      <Cut shown={chart.names.length} all={toList(props.data).length} />
+    </>
   );
 };

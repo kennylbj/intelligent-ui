@@ -26,7 +26,7 @@
 export default function App() {
   const [price, setPrice] = useState(45);
   const [qty, setQty] = useState(200);
-  const rows = [{ name: '甲', count: 12 }, { name: '乙', count: 8 }];
+  const rows = [{ name: '甲', 数量: 12 }, { name: '乙', 数量: 8 }];
   return (
     <Stack>
       <Section title="采购金额">
@@ -34,7 +34,7 @@ export default function App() {
         <NumberInput label="数量" value={qty} onChange={setQty} min={1} />
         <Stat label="总价" value={price * qty} unit="元" />
       </Section>
-      <Chart type="bar" data={rows} x="name" y={['count']} unit="个" />
+      <Chart type="bar" data={rows} x="name" y={['数量']} unit="个" />
       <Button label="起草申请" onClick={() => ask(`请按单价 ${price} 元、数量 ${qty} 起草采购申请`)} />
     </Stack>
   );

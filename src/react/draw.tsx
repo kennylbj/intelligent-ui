@@ -26,7 +26,7 @@ interface Pass extends Target {
 
 /** HTML tags for text. They are drawn without any attributes. */
 const TAGS = new Set(
-  'div span p strong b em i u s small code pre blockquote ul ol li h1 h2 h3 h4 h5 h6 br hr table thead tbody tr th td'.split(
+  'div span p strong b em i u s small sub sup code pre blockquote ul ol li h1 h2 h3 h4 h5 h6 br hr table thead tbody tr th td'.split(
     ' ',
   ),
 );

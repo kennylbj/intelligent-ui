@@ -74,3 +74,48 @@ export const test = base.extend<{ sandbox: Sandbox }>({
 /** A program with one component around the given JSX. */
 export const app = (jsx: string, before = ''): string =>
   `export default function App() { ${before}; return (<Stack>${jsx}</Stack>); }`;
+
+/** The markup and the pixels of the charts, without generated ids. */
+export const look = (page: Page): Promise<string> =>
+  page.evaluate(async () => {
+    const GENERATED =
+      /^(id|for|name|_echarts_instance_|data-node-key|aria-(controls|labelledby|owns|activedescendant))$/;
+    // Of `useId` in all versions of React that we support, also as Ant Design
+    // writes them.
+    const ID = /_r_\w+_|css-var-r\w+|\u00abr\w+\u00bb|:r\w+:/g;
+    const box = () => document.querySelector('#ui [data-intelligent-ui]');
+    const read = () => {
+      const copy = box()?.cloneNode(true) as HTMLElement;
+      const live = box()?.querySelectorAll('canvas') ?? [];
+      copy.querySelectorAll('canvas').forEach((canvas, i) => {
+        canvas.replaceWith(live[i]?.toDataURL() ?? '');
+      });
+      // The order of attributes depends on when each one was set.
+      for (const element of copy.querySelectorAll('*')) {
+        const attributes = [...element.attributes]
+          .filter(({ name }) => !GENERATED.test(name))
+          .sort((a, b) => (a.name < b.name ? -1 : 1));
+        for (const name of element.getAttributeNames()) {
+          element.removeAttribute(name);
+        }
+        for (const { name, value } of attributes) {
+          element.setAttribute(name, value);
+        }
+      }
+      return copy.innerHTML.replaceAll('><', '>\n<').replace(ID, 'id');
+    };
+    const isPlotted = (chart: Element) =>
+      chart.clientWidth === 0 || chart.querySelector('canvas') !== null;
+    const isPlottedEverywhere = () =>
+      [...(box()?.querySelectorAll('[data-chart]') ?? [])].every(isPlotted);
+    // Tabs and charts need a few frames to settle.
+    let last = '';
+    let steady = 0;
+    for (let i = 0; i < 300 && steady < 4; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+      const now = read();
+      steady = now === last && isPlottedEverywhere() ? steady + 1 : 0;
+      last = now;
+    }
+    return last;
+  });

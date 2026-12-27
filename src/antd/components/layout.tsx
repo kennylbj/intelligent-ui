@@ -1,4 +1,4 @@
-import { Card, Flex, Tabs as TabBar } from 'antd';
+import { Card, Flex, Tabs as TabBar, Typography } from 'antd';
 import {
   type CSSProperties,
   createContext,
@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
+import { text } from '../locale/zh/text.js';
 import { type Props, toLabel, toPlain } from '../read.js';
 import { MOST } from '../sizes.js';
 
@@ -27,6 +28,12 @@ export const useBlockStyle = (): CSSProperties =>
 /** In a row, a button lines up with the fields and not with their labels. */
 export const useButtonAlign = (): 'flex-end' | 'flex-start' =>
   useContext(InRow) ? 'flex-end' : 'flex-start';
+
+/** Tells the reader when a component draws only the beginning of its data. */
+export const Cut = ({ shown, all }: { shown: number; all: number }) =>
+  shown < all && (
+    <Typography.Text type="secondary">{text.cut(shown, all)}</Typography.Text>
+  );
 
 const Column = ({ children }: { children?: ReactNode }) => (
   <InRow.Provider value={false}>
@@ -98,7 +105,7 @@ export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
 
   const active = (
     tabs.find((tab) =>
-      wanted === undefined ? tab.id === chosen : tab.value === wanted,
+      wanted === undefined ? tab.id === chosen : tab.value === toPlain(wanted),
     ) ?? tabs[0]
   )?.id;
   const context = useMemo(() => ({ active, add }), [active, add]);
@@ -117,6 +124,7 @@ export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
           }}
         />
         {children}
+        <Cut shown={tabs.length} all={registered.size} />
       </div>
     </TabsContext.Provider>
   );

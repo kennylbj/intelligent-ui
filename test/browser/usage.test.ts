@@ -74,6 +74,22 @@ test.describe('typing', () => {
     await input.blur();
     await expect(input).toHaveValue('0');
   });
+
+  test('an emptied number field stays within its limits', async ({
+    sandbox,
+  }) => {
+    await sandbox.show(
+      app(
+        `<NumberInput label="count" min={5} value={n} onChange={setN} /><Text content={'n=' + 100 / n} />`,
+        'const [n, setN] = useState(10)',
+      ),
+    );
+    const input = sandbox.ui.getByLabel('count');
+    await input.fill('');
+    await expect(sandbox.ui).toContainText('n=20');
+    await input.blur();
+    await expect(input).toHaveValue('5');
+  });
 });
 
 test('a dragged slider ends at its last value', async ({ sandbox }) => {
@@ -251,4 +267,113 @@ test('many UIs share a few Workers and keep their state', async ({
   await expect(at(0)).toContainText('0:2.');
   await sandbox.showAll([]);
   await expect.poll(async () => (await sandbox.workers()).now).toBe(0);
+});
+
+const LONG = 'a text that is as long as a sentence ';
+
+test('nothing is cut off on a phone', async ({ sandbox }) => {
+  await sandbox.page.addStyleTag({
+    content: '#root { width: 340px !important }',
+  });
+  await sandbox.show(
+    app(
+      `<Select label="answer" value="b" options={[{ value: 'a', label: '${LONG.repeat(3)}one' }, { value: 'b', label: '${LONG.repeat(3)}two' }]} onChange={() => {}} />
+       <Table columns={[{ key: 'a', title: 'A' }, { key: 'b', title: 'B' }]} rows={[{ a: 'x', b: '${LONG.repeat(3)}' }]} />
+       <Chart type="pie" data={[{ n: '${LONG}', v: 1 }, { n: 'short', v: 3 }]} x="n" y={['v']} />
+       <Chart type="bar" data={[{ n: 'x', '${LONG}': 1, other: 2 }]} x="n" y={['${LONG}', 'other']} />`,
+    ),
+  );
+  const { ui, page } = sandbox;
+  await expect(ui.locator('canvas')).toHaveCount(2);
+  await expect(ui).toContainText('short 75%');
+  await ui.getByLabel('answer').click();
+  await expect(page.getByRole('listbox')).toBeAttached();
+  const cut = await page.evaluate((text) => {
+    const walker = document.createTreeWalker(document.body, 4);
+    const all: string[] = [];
+    let seen = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement as HTMLElement;
+      if (!node.nodeValue?.includes(text) || !parent.checkVisibility())
+        continue;
+      seen++;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { right, bottom } = range.getBoundingClientRect();
+      for (let box: HTMLElement | null = parent; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === 'visible') continue;
+        const edge = box.getBoundingClientRect();
+        if (right > edge.right + 1 || bottom > edge.bottom + 1) {
+          all.push(box.className);
+          break;
+        }
+      }
+    }
+    return { seen, all };
+  }, LONG.trim());
+  // The chosen answer, both options, the cell and both legends.
+  expect(cut).toEqual({ seen: 6, all: [] });
+});
+
+test('understands programs written for other libraries', async ({
+  sandbox,
+}) => {
+  await sandbox.show(
+    app(
+      `<Table columns={['name']} rows={[{ name: 'object row' }]} />
+       <Table columns={['name']} rows={[['list row']]} />
+       <Table columns={[{ title: 'Name', dataIndex: 'n', key: 'x' }]} rows={[{ n: 'by index' }]} />
+       <Steps items={['only a title']} />
+       <Select label="years" value={10} options={[{ value: '10', label: 'ten' }]} onChange={() => {}} />
+       <Slider label="rate" min={1} max={5} value={rate} onChange={setRate} />`,
+      'const [rate, setRate] = useState(3.6)',
+    ),
+  );
+  const { ui, page } = sandbox;
+  for (const text of [
+    'object row',
+    'list row',
+    'by index',
+    'only a title',
+    'ten',
+  ]) {
+    await expect(ui.getByText(text, { exact: true })).toBeVisible();
+  }
+  await ui.getByRole('slider').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(ui).toContainText('3.7');
+});
+
+test('a slider moves in the steps of the program', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Slider label="rate" min={0} max={100} step={5} value={n} onChange={setN} />`,
+      'const [n, setN] = useState(10)',
+    ),
+  );
+  await sandbox.ui.getByRole('slider').focus();
+  await sandbox.page.keyboard.press('ArrowRight');
+  await expect(sandbox.ui).toContainText(/15/);
+});
+
+test('says so when only a part of the data is drawn', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Chart type="line" data={many(1500)} x="n" y={['v']} />
+       <Chart type="line" data={many(1000)} x="n" y={['v']} />
+       <Steps items={many(150)} />
+       <Tabs>{many(60).map(({ title }) => <TabItem key={title} label={title} />)}</Tabs>`,
+      'const many = (length) => Array.from({ length }, (_, i) => ({ n: i, v: i, title: "t" + i }))',
+    ),
+  );
+  const notes = sandbox.ui.getByText(/^\u53ea\u663e\u793a/);
+  await expect(notes).toHaveCount(3);
+  const numbers = (await notes.allTextContents()).map((text) =>
+    text.match(/\d+/g)?.map(Number),
+  );
+  expect(numbers).toEqual([
+    [1000, 1500],
+    [100, 150],
+    [50, 60],
+  ]);
 });

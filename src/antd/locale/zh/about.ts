@@ -7,7 +7,8 @@ export const about = {
   Text: '一段文字',
   Tag: '状态标签',
   Table: '表格。rows 是对象数组，columns 的 key 对应对象的字段',
-  Chart: '图表。data 是对象数组，x 是分类字段名，y 是数值字段名的数组',
+  Chart:
+    '图表。data 是对象数组，x 是分类字段名，y 是数值字段名的数组，字段名会显示成图例，用中文',
   Tabs: '标签页，子内容是若干 TabItem',
   TabItem: '一个标签页',
   Steps: '步骤或时间线，current 是进行到第几步（从 0 开始）',

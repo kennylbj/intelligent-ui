@@ -39,11 +39,36 @@ export const toPlain = (value: unknown): string => {
   return json ?? '';
 };
 
+/**
+ * A key figure. Numbers are rounded to two decimals, and a tiny one to two
+ * digits, so that it doesn't look like zero.
+ */
+export const toFigure = (value: unknown): string => {
+  if (typeof value !== 'number') {
+    const written = toPlain(toLabel(value)) || '\u2014';
+    // Programs write `total.toFixed(2)`. A year has no decimals.
+    return /^-?\d+\.\d+$/.test(written)
+      ? written.replace(/\B(?=(\d{3})+\.)/g, ',')
+      : written;
+  }
+  // 19.9 * 3 is 59.699999999999996, and 0.1 + 0.2 - 0.3 isn't quite 0.
+  const number = Number(value.toFixed(10)) + 0;
+  if (!Number.isFinite(number)) return '\u2014';
+  if (Number.isInteger(number)) return number.toLocaleString('en-US');
+  return number.toLocaleString(
+    'en-US',
+    Math.abs(number) < 0.01
+      ? { maximumSignificantDigits: 2 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+  );
+};
+
 /** Any value as something React can draw. */
 export const toNode = (value: unknown): ReactNode => {
   if (value === null || value === undefined) return '\u2014';
   if (typeof value === 'boolean') return value ? text.yes : text.no;
   if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return '\u2014';
     return Number.isInteger(value) ? value : Number(value.toFixed(4));
   }
   if (isValidElement(value)) return value;
@@ -76,3 +101,9 @@ export const oneOf = <Word extends string>(
   value: unknown,
   words: readonly Word[],
 ): Word | undefined => words.find((word) => word === value);
+
+/** What a colour stands for, by any of the names that programs use. */
+export const toTone = (value: unknown) =>
+  value === 'danger'
+    ? 'error'
+    : oneOf(value, ['info', 'success', 'warning', 'error']);

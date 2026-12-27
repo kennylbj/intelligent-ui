@@ -16,6 +16,8 @@ import { text } from '../locale/zh/text.js';
 import { type Props, toLabel, toList, toNumber, toPlain } from '../read.js';
 import { useButtonAlign } from './layout.js';
 
+const WRAP = { whiteSpace: 'normal' } as const;
+
 const Field = ({
   id,
   label,
@@ -33,9 +35,19 @@ const Field = ({
   </Flex>
 );
 
+/** Steps that reach every number that the program names: 0.1 for 3.6. */
+const stepFor = (...numbers: unknown[]): number => {
+  const decimals = numbers.map(
+    (number) => String(toNumber(number) ?? 0).split('.')[1]?.length ?? 0,
+  );
+  return 10 ** -Math.min(Math.max(...decimals), 4);
+};
+
 export const Slider = (props: Props<'Slider'>) => {
   const { label, value, min, max, step, unit, onChange } = props;
   const id = useId();
+  // Only once: the value has fewer decimals at some places of the slider.
+  const [ownStep] = useState(() => stepFor(value, min, max));
   const [shown, send] = useDraft(toNumber(value), onChange);
   return (
     <Field
@@ -52,7 +64,7 @@ export const Slider = (props: Props<'Slider'>) => {
         ariaLabelledByForHandle={`${id}label`}
         min={toNumber(min) ?? 0}
         max={toNumber(max) ?? 100}
-        step={toNumber(step) ?? 1}
+        step={toNumber(step) ?? ownStep}
         value={shown}
         onChange={(next) => send(next)}
       />
@@ -64,6 +76,8 @@ export const NumberInput = (props: Props<'NumberInput'>) => {
   const { label, value, min, max, step, unit, onChange } = props;
   const id = useId();
   const current = toNumber(value);
+  const least = toNumber(min);
+  const most = toNumber(max);
   const [focused, setFocused] = useState(false);
   const [shown, send] = useDraft<number | undefined | null, number>(
     current,
@@ -73,14 +87,24 @@ export const NumberInput = (props: Props<'NumberInput'>) => {
     <Field id={id} label={toLabel(label)}>
       <InputNumber
         id={id}
-        min={toNumber(min)}
-        max={toNumber(max)}
+        min={least}
+        max={most}
         step={toNumber(step)}
         suffix={toLabel(unit)}
-        // Cleared to type another number: the program gets 0 meanwhile, and
-        // the field shows it once the user leaves.
+        // Cleared to type another number: the program gets 0 meanwhile, or the
+        // nearest number allowed. The field shows it once the user leaves.
         value={shown === null && !focused ? current : shown}
-        onChange={(next) => (next === null ? send(null, 0) : send(next))}
+        onChange={(next) =>
+          next === null
+            ? send(
+                null,
+                Math.min(
+                  Math.max(0, least ?? 0),
+                  most ?? Number.POSITIVE_INFINITY,
+                ),
+              )
+            : send(next)
+        }
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{ width: '100%' }}
@@ -97,21 +121,25 @@ export const Select = ({
 }: Props<'Select'>) => {
   const id = useId();
   const [shown, send] = useDraft(value, onChange);
+  const choices = toList<Props<'Select'>['options'][number]>(options).map(
+    (option) =>
+      option !== null && typeof option === 'object'
+        ? { value: option.value, label: toLabel(option.label ?? option.value) }
+        : { value: option, label: toLabel(option) },
+  );
+  // The program may hold 10 where its option says '10'.
+  const chosen = choices.find((item) => toPlain(item.value) === toPlain(shown));
   return (
     <Field id={id} label={toLabel(label)}>
       <AntSelect
         id={id}
-        value={shown}
+        value={chosen ? chosen.value : shown}
         onChange={(next) => send(next)}
-        options={toList<Props<'Select'>['options'][number]>(options).map(
-          (option) =>
-            option !== null && typeof option === 'object'
-              ? {
-                  value: option.value,
-                  label: toLabel(option.label ?? option.value),
-                }
-              : { value: option, label: toLabel(option) },
-        )}
+        options={choices}
+        // Long answers are read, not guessed from their first words.
+        optionRender={({ label }) => <div style={WRAP}>{label}</div>}
+        labelRender={({ label }) => <div style={WRAP}>{label}</div>}
+        style={{ height: 'auto' }}
       />
     </Field>
   );
@@ -123,7 +151,9 @@ export const Switch = ({ label, value, onChange }: Props<'Switch'>) => {
   return (
     <Flex gap={8} align="center">
       <AntSwitch id={id} checked={shown} onChange={(next) => send(next)} />
-      <label htmlFor={id}>{toLabel(label)}</label>
+      <label htmlFor={id}>
+        <Typography.Text>{toLabel(label)}</Typography.Text>
+      </label>
     </Flex>
   );
 };

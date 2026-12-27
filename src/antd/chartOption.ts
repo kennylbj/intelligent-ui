@@ -29,13 +29,17 @@ const DARK = [
 ];
 
 const MAX_NAME = 50;
+const short = (name: string) =>
+  name.length > MAX_NAME ? `${name.slice(0, MAX_NAME)}\u2026` : name;
 
 /** Pixels below which a name on the axis is not worth breaking into lines. */
 const MIN_ROOM = 24;
 const MAX_LINES = 4;
 
-/** A pie narrower than this has its percentages below the names. */
-const NARROW = 480;
+/** Pixels of a pie: its radius, and the lines and gaps beside it. */
+const RADIUS = 84;
+const LINE = { length: 12, length2: 8 };
+const BESIDE = RADIUS + LINE.length + LINE.length2 + 16;
 
 export type Measure = (text: string) => number;
 
@@ -82,6 +86,15 @@ export interface ChartTheme {
   font: string;
 }
 
+/**
+ * There are no more than eight hues that everyone can tell apart. Further
+ * series are grey, and told apart by the tooltip.
+ */
+const colorsOf = ({ dark, quiet }: ChartTheme): string[] => [
+  ...(dark ? DARK : LIGHT),
+  ...Array(MOST.series).fill(quiet),
+];
+
 export interface ChartData {
   type: 'bar' | 'line' | 'pie';
   names: string[];
@@ -102,34 +115,88 @@ export const readChart = (props: {
     .slice(0, MOST.series)
     .map(toPlain);
   const most = Math.min(MOST.points, Math.floor(MOST.marks / (y.length || 1)));
-  const rows = toList<Record<string, unknown>>(props.data, most).filter(
-    (row) => typeof row === 'object' && row !== null,
+  const rows = toList(props.data, most).map(
+    (row) => (row ?? {}) as Record<string, unknown>,
   );
   const x = toPlain(props.x);
   const series = y
     .map((name) => ({
-      name: name.slice(0, MAX_NAME),
+      name: short(name),
       values: rows.map((row) => toNumber(row[name]) ?? null),
     }))
     .filter(({ values }) => values.some((value) => value !== null));
   if (series.length === 0) return null;
+  const type =
+    props.type === 'line' || props.type === 'pie' ? props.type : 'bar';
+  if (type === 'pie' && !series[0]?.values.some((value) => (value ?? 0) > 0)) {
+    return null;
+  }
   return {
-    type: props.type === 'line' || props.type === 'pie' ? props.type : 'bar',
-    names: rows.map((row) => toPlain(row[x]).slice(0, MAX_NAME)),
+    type,
+    names: rows.map((row) => short(toPlain(row[x]))),
     series,
-    unit: toPlain(props.unit).slice(0, MAX_NAME),
+    unit: short(toPlain(props.unit)),
   };
 };
 
-/** Largest first, and never more slices than there are colours. */
-const slices = ({ names, series }: ChartData, most: number) => {
+/**
+ * The slices in the order of the program, so that a colour stays with its name
+ * while the values change. Never more of them than there are colours.
+ */
+const slicesOf = ({ names, series }: ChartData) => {
   const values = series[0]?.values ?? [];
-  const all = names
-    .map((name, i) => ({ name, value: Math.max(values[i] ?? 0, 0) }))
-    .sort((a, b) => b.value - a.value);
-  if (all.length <= most) return all;
-  const rest = all.slice(most - 1).reduce((sum, { value }) => sum + value, 0);
-  return [...all.slice(0, most - 1), { name: text.others, value: rest }];
+  let slices = names.map((name, i) => ({
+    name,
+    value: Math.max(values[i] ?? 0, 0),
+  }));
+  const sum = (some: typeof slices) =>
+    some.reduce((all, { value }) => all + value, 0);
+  const total = sum(slices);
+  const most = LIGHT.length;
+  if (slices.length > most) {
+    const largest = [...slices]
+      .sort((a, b) => b.value - a.value)
+      .slice(0, most - 1);
+    const rest = slices.filter((slice) => !largest.includes(slice));
+    slices = slices.filter((slice) => largest.includes(slice));
+    slices.push({ name: text.others, value: sum(rest) });
+  }
+  return slices.map((slice) => ({
+    ...slice,
+    label: `${slice.name} ${Number(((100 * slice.value) / total).toFixed(2))}%`,
+  }));
+};
+
+export interface LegendItem {
+  key: number;
+  name: string;
+  color: string;
+}
+
+/**
+ * What to list below the chart: the series if there are several, and the
+ * slices of a pie if there is no room for their names around it.
+ */
+export const legendOf = (
+  chart: ChartData,
+  theme: ChartTheme,
+  width: number,
+  measure: Measure,
+): LegendItem[] | null => {
+  const names =
+    chart.type === 'pie'
+      ? slicesOf(chart).map(({ label }) => label)
+      : chart.series.map(({ name }) => name);
+  if (chart.type === 'pie') {
+    // Not known yet, or on a hidden tab.
+    if (width === 0) return null;
+    const room = width / 2 - BESIDE;
+    if (names.every((name) => measure(name) <= room)) return null;
+  } else if (names.length < 2) {
+    return null;
+  }
+  const color = colorsOf(theme);
+  return names.map((name, i) => ({ key: i, name, color: color[i] ?? '' }));
 };
 
 export const chartOption = (
@@ -139,10 +206,6 @@ export const chartOption = (
   measure: Measure,
 ): EChartsOption => {
   const { type, names, series, unit } = chart;
-  // There are no more than eight hues that everyone can tell apart. Further
-  // series are grey, and told apart by the tooltip.
-  const hues = theme.dark ? DARK : LIGHT;
-  const color = [...hues, ...Array(MOST.series).fill(theme.quiet)];
   const label = { color: theme.quiet, fontFamily: theme.font };
   const valueLabel = {
     ...label,
@@ -151,7 +214,7 @@ export const chartOption = (
     formatter: ({ value }: { value?: unknown }) => format(value),
   };
   const base: EChartsOption = {
-    color,
+    color: colorsOf(theme),
     animation: false,
     // The first dimension of an axis chart is the position of the category.
     aria: {
@@ -171,6 +234,7 @@ export const chartOption = (
     },
   };
 
+  const legend = legendOf(chart, theme, width, measure);
   if (type === 'pie') {
     return {
       ...base,
@@ -178,19 +242,20 @@ export const chartOption = (
       series: [
         {
           type: 'pie',
-          radius: ['40%', '65%'],
-          data: slices(chart, hues.length),
+          radius: [RADIUS * 0.6, RADIUS],
+          data: slicesOf(chart).map(({ name, value, label: formatter }) => ({
+            name,
+            value,
+            label: { formatter: () => formatter },
+          })),
           itemStyle: { borderColor: theme.surface, borderWidth: 2 },
-          label: {
-            ...label,
-            formatter: width < NARROW ? '{b}\n{d}%' : '{b} {d}%',
-          },
+          label: { ...label, show: !legend },
+          labelLine: { ...LINE, show: !legend },
         },
       ],
     };
   }
 
-  const legend = series.length > 1;
   const labelled = names.length * series.length <= MAX_LABELS;
   const room = (width - 64) / names.length - 8;
   const wrapped =
@@ -204,14 +269,25 @@ export const chartOption = (
       trigger: 'axis',
       axisPointer: { type: type === 'bar' ? 'shadow' : 'line' },
     },
-    legend: legend
-      ? { bottom: 0, icon: 'roundRect', textStyle: label }
-      : undefined,
+    // Not the name of the axis: that one is cut off at the edge.
+    graphic: {
+      type: 'text',
+      left: 8,
+      top: 4,
+      silent: true,
+      style: {
+        text: unit,
+        fill: theme.quiet,
+        font: `12px ${theme.font}`,
+        width: width - 16,
+        overflow: 'truncate',
+      },
+    },
     grid: {
       left: 8,
       right: 24,
       top: unit ? 36 : 24,
-      bottom: legend ? 36 : 8,
+      bottom: 8,
       containLabel: true,
     },
     xAxis: {
@@ -230,8 +306,6 @@ export const chartOption = (
     },
     yAxis: {
       type: 'value',
-      name: unit,
-      nameTextStyle: { ...label, align: 'right' },
       axisLabel: label,
       splitLine: { lineStyle: { color: theme.line } },
     },
