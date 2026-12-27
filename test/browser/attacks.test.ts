@@ -1,4 +1,4 @@
-import { app, expect, type Sandbox, test } from './helpers.js';
+import { app, expect, Sandbox, test } from './helpers.js';
 
 const loop = 'while (true) {}';
 const memory = `const a = []; while (true) a.push(new Array(1e5).fill('x'))`;
@@ -204,6 +204,55 @@ test.describe('a short program can not fill the page', () => {
       }));
       expect(size.elements).toBeLessThan(elements ?? 100);
       expect(size.characters).toBeLessThan(characters ?? 100_000);
+    });
+  }
+
+  test('with tables inside of tables', async ({ sandbox }) => {
+    await sandbox.show(
+      app(
+        '{x}<Text content="end" />',
+        `const c = Array(30).fill({ key: 'a', title: 't' });
+         let x = 1;
+         for (let i = 0; i < 4; i++) x = <Table columns={c} rows={[{ a: x }]} />`,
+      ),
+    );
+    await expect(sandbox.ui).toContainText('end');
+    await expect(sandbox.ui.locator('.ant-table')).toHaveCount(4);
+  });
+
+  // A component that draws an element twice would double it with each level.
+  for (const [name, wrap] of [
+    ['Stack', '<Stack>{x}</Stack>'],
+    ['Section', '<Section title={x}>1</Section>'],
+    ['Stat label', '<Stat label={x} value={1} />'],
+    ['Stat unit', '<Stat label="x" value={1} unit={x} />'],
+    ['Note', '<Note text={x} />'],
+    ['Text', '<Text content={x} />'],
+    ['Tag', '<Tag text={x} />'],
+    ['Table cell', '<Table columns={["a"]} rows={[[x]]} />'],
+    [
+      'Table title',
+      '<Table columns={[{ key: "a", title: x }]} rows={[{ a: 1 }]} />',
+    ],
+    ['TabItem', '<Tabs><TabItem label={x}>1</TabItem></Tabs>'],
+    ['Steps title', '<Steps items={[{ title: x }]} />'],
+    ['Steps text', '<Steps items={[{ title: "x", description: x }]} />'],
+    ['Slider', '<Slider label={x} value={1} min={0} max={9} unit="%" />'],
+    ['NumberInput', '<NumberInput label="x" value={1} unit={x} />'],
+    [
+      'Select',
+      '<Select label="x" value="a" options={[{ value: "a", label: x }]} />',
+    ],
+    ['Checkbox', '<Checkbox label={x} value />'],
+    ['Button', '<Button label={x} onClick={() => {}} />'],
+  ] as const) {
+    test(`by nesting: ${name}`, async ({ page }) => {
+      const sandbox = new Sandbox(page);
+      await sandbox.open();
+      const before = `let x = <b>core</b>; for (let i = 0; i < 8; i++) x = ${wrap}`;
+      await sandbox.show(app('{x}<Text content="end" />', before));
+      await expect(sandbox.ui).toContainText('end');
+      expect(await sandbox.ui.getByText('core').count()).toBeLessThan(3);
     });
   }
 

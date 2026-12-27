@@ -36,6 +36,8 @@ const checkText = async (name: string, source: string, ui: Locator) => {
         lines.push(`[${node.value || node.placeholder}]`);
       } else if (node instanceof Text) {
         lines.push(node.data);
+      } else if (node instanceof Element && node.ariaHidden === 'true') {
+        // A copy for measuring, or an icon.
       } else {
         node.childNodes.forEach(walk);
       }

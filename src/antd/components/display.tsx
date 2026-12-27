@@ -8,6 +8,12 @@ import {
   theme,
 } from 'antd';
 import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+} from 'react';
+import {
   oneOf,
   type Props,
   toCell,
@@ -69,27 +75,58 @@ interface Line {
   cells: Record<string, unknown>;
 }
 
+/*
+ * A table that scrolls draws every title a second time, in a hidden row for
+ * measuring. Tables inside of titles would double with every level.
+ */
+const InHeader = /* @__PURE__ */ createContext(false);
+const HeaderCell = (props: ComponentProps<'th'>) => (
+  <InHeader value>
+    <th {...props} />
+  </InHeader>
+);
+const Title = ({ children }: { children: ReactNode }) =>
+  useContext(InHeader) && children;
+const TABLE_PARTS = { header: { cell: HeaderCell } };
+
+/**
+ * One column for each field. An element in a field that two columns show would
+ * be drawn twice, and tables inside of tables many times over.
+ */
+const readColumns = (columns: unknown) => {
+  const byField = new Map<string, ReactNode>();
+  toList<Props<'Table'>['columns'][number]>(columns, MOST.columns).forEach(
+    (column, i) => {
+      const field = toPlain(column?.key ?? i);
+      if (byField.has(field)) return;
+      byField.set(field, toLabel(column?.title ?? column?.key ?? column));
+    },
+  );
+  return [...byField].map(([field, title]) => ({
+    key: field,
+    title: <Title>{title}</Title>,
+    render: (_: unknown, { cells }: Line) => toCell(cells[field]),
+  }));
+};
+
 export const Table = ({ columns, rows }: Props<'Table'>) => {
   const lines: Line[] = toList(rows).map((cells, key) => ({
     key,
     cells: (cells ?? {}) as Record<string, unknown>,
   }));
   return (
-    <AntTable<Line>
-      size="small"
-      style={useBlockStyle()}
-      scroll={{ x: 'max-content' }}
-      pagination={lines.length > MOST.rows && { pageSize: MOST.rows }}
-      dataSource={lines}
-      columns={toList<Props<'Table'>['columns'][number]>(
-        columns,
-        MOST.columns,
-      ).map((column, i) => ({
-        key: i,
-        title: toLabel(column?.title ?? column?.key ?? column),
-        render: (_, { cells }) => toCell(cells[column?.key ?? i]),
-      }))}
-    />
+    // This table may itself be in the title of another one.
+    <InHeader value={false}>
+      <AntTable<Line>
+        size="small"
+        components={TABLE_PARTS}
+        style={useBlockStyle()}
+        scroll={{ x: 'max-content' }}
+        pagination={lines.length > MOST.rows && { pageSize: MOST.rows }}
+        dataSource={lines}
+        columns={readColumns(columns)}
+      />
+    </InHeader>
   );
 };
 
