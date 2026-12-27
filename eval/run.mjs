@@ -11,7 +11,8 @@
 // EVAL_JOBS    how many chats at a time (default 6)
 //
 // Replies go to eval/results/<name>/. Those already there are kept, so an
-// interrupted run goes on where it stopped.
+// interrupted run goes on where it stopped. A second run needs another name.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { requests } from './requests/zh.mjs';
@@ -36,8 +37,32 @@ const system = EVAL_PROMPT
   : guide;
 if (!system.includes(guide)) throw new Error('EVAL_PROMPT has no {{guide}}');
 
+const wanted = only?.split(',') ?? [];
+const known = new Set(requests.map(({ id }) => id));
+const unknown = wanted.filter((id) => !known.has(id));
+if (unknown.length > 0) {
+  console.error(`There are no requests ${unknown.join(', ')}.`);
+  process.exit(1);
+}
+
 const folder = path.resolve(import.meta.dirname, 'results', name);
 mkdirSync(folder, { recursive: true });
+
+// Replies of another model, or to another guide, would be judged as if they
+// were of this run.
+const run = JSON.stringify({
+  model: EVAL_MODEL,
+  body: EVAL_BODY,
+  prompt: createHash('sha256').update(system).digest('hex'),
+});
+const runFile = path.join(folder, 'run.json');
+if (existsSync(runFile) && readFileSync(runFile, 'utf8') !== run) {
+  console.error(
+    `"${name}" was run with another model or prompt. Choose a new name.`,
+  );
+  process.exit(1);
+}
+writeFileSync(runFile, run);
 
 const complete = async (messages) => {
   const start = performance.now();
@@ -62,10 +87,18 @@ const complete = async (messages) => {
     throw new Error(`${response.status} ${text.slice(0, 200)}`);
   }
   const { choices, usage } = JSON.parse(text);
-  const reply = choices?.[0]?.message?.content;
+  const [{ message, finish_reason } = {}] = choices ?? [];
+  if (finish_reason === 'length') {
+    throw new Error('The reply was cut off. Allow more tokens in EVAL_BODY.');
+  }
+  // Some servers leave the reasoning in the reply. Chats don't show it.
+  const reply = message?.content?.replace(/^[\s\S]*?<\/think>\s*/, '');
   if (!reply) throw new Error(`An empty reply: ${text.slice(0, 200)}`);
   return { reply, usage, ms: Math.round(performance.now() - start) };
 };
+
+let asked = 0;
+let kept = 0;
 
 /** One chat: a request, and those that follow on it. */
 const chat = async (chain) => {
@@ -73,18 +106,23 @@ const chat = async (chain) => {
   for (const request of chain) {
     const file = path.join(folder, `${request.id}.json`);
     messages.push({ role: 'user', content: request.ask });
-    const result = existsSync(file)
-      ? JSON.parse(readFileSync(file, 'utf8'))
-      : await complete(messages);
-    writeFileSync(file, JSON.stringify(result, null, 2));
+    let result;
+    if (existsSync(file)) {
+      result = JSON.parse(readFileSync(file, 'utf8'));
+      kept++;
+    } else {
+      result = await complete(messages);
+      writeFileSync(file, JSON.stringify(result, null, 2));
+      asked++;
+    }
     messages.push({ role: 'assistant', content: result.reply });
   }
 };
 
-const wanted = only?.split(',');
 const queue = requests
-  .filter(({ id, after }) => !after && (!wanted || wanted.includes(id)))
-  .map((first) => [first, ...requests.filter((r) => r.after === first.id)]);
+  .filter(({ after }) => !after)
+  .map((first) => [first, ...requests.filter((r) => r.after === first.id)])
+  .filter((chain) => !only || chain.some(({ id }) => wanted.includes(id)));
 
 let failed = 0;
 const work = async () => {
@@ -103,7 +141,10 @@ const work = async () => {
 };
 await Promise.all(Array.from({ length: Number(EVAL_JOBS ?? 6) }, work));
 
-console.log(`Saved in ${path.relative(process.cwd(), folder)}`);
+console.log(
+  `Saved ${asked} new replies in ${path.relative(process.cwd(), folder)}` +
+    (kept > 0 ? `, and kept ${kept} of an earlier run` : ''),
+);
 if (failed > 0) {
   console.error(`${failed} chats failed. Run the same command again.`);
   process.exit(1);

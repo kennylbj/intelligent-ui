@@ -38,7 +38,12 @@ const html = (name, style) =>
  * server and its address.
  */
 export const serve = async (pages, { port = 0, extra } = {}) => {
-  const files = await bundle(Object.values(pages).map(({ entry }) => entry));
+  const files = await bundle(
+    Object.values(pages).map(({ entry }) => ({
+      in: entry,
+      out: path.parse(entry).name,
+    })),
+  );
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     const send = (type, body, policy) => {

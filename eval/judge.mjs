@@ -1,0 +1,164 @@
+// Decides whether a reply is right: draws it, uses it, and compares what it
+// shows with what the request expects. The page is eval/page.tsx.
+
+/** The code inside each `ui` block. */
+const codesOf = (reply) =>
+  [...reply.matchAll(/^```ui[^\n]*\n([\s\S]*?)(?:\n```|$(?![\s\S]))/gm)].map(
+    ([, code]) => code,
+  );
+
+const numbersIn = (text) =>
+  (text.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? []).map((word) =>
+    Number(word.replaceAll(',', '')),
+  );
+// Wide enough for a rounded number, and not for a wrong formula.
+const near = (a, b) => Math.abs(a - b) <= Math.max(0.006, Math.abs(b) * 0.0005);
+const shows = (text, choices) => {
+  const numbers = numbersIn(text);
+  return choices.some((choice) => numbers.some((n) => near(n, choice)));
+};
+
+/** Whether the words stand one after the other somewhere, as in a ranking. */
+const isInOrder = (words, text) => {
+  const others = `[^${words.join('')}]*`;
+  return new RegExp(words.join(others)).test(text);
+};
+
+/** What is wrong with the screen, compared with an expectation. */
+const compare = (see, screen, before) => {
+  const { visible, charts, rows } = screen;
+  const all = before ? visible : screen.all;
+  const data = JSON.stringify(charts.map((chart) => chart.data));
+  const faults = [];
+  for (const choices of see.numbers ?? []) {
+    if (!shows(`${all} ${data}`, choices)) {
+      faults.push(`${choices[0]} is missing`);
+    }
+  }
+  if (see.text && !see.text.test(all)) faults.push(`no ${see.text}`);
+  for (const word of see.words ?? []) {
+    if (!all.includes(word)) faults.push(`${word} is missing`);
+  }
+  if (see.notText?.test(all)) {
+    faults.push(`${see.notText.exec(all)[0]} is still there`);
+  }
+  const listed = rows.length > 0 ? rows.join(' ') : visible;
+  for (const word of see.notRows ?? []) {
+    if (listed.includes(word)) faults.push(`the row ${word} is still there`);
+  }
+  if (see.order && !isInOrder(see.order, visible)) {
+    faults.push(`not in the order ${see.order}`);
+  }
+  if (see.fresh) {
+    const old = new Set(before.pieces);
+    const isFresh = (piece) => see.fresh.test(piece) && !old.has(piece);
+    if (!screen.pieces.some(isFresh)) faults.push(`nothing new ${see.fresh}`);
+  }
+  if (see.current && screen.current !== null) {
+    if (!screen.current.includes(see.current)) {
+      faults.push(`stands at ${screen.current}`);
+    }
+  }
+  if (see.chart || see.points || see.chartType) {
+    if (charts.length === 0) faults.push('no chart');
+    for (const number of see.chart ?? []) {
+      if (!shows(data, [number])) faults.push(`the chart lacks ${number}`);
+    }
+    const longest = Math.max(0, ...charts.map((chart) => chart.data.length));
+    if (longest < (see.points ?? 0)) faults.push(`only ${longest} points`);
+    const type = see.chartType;
+    if (type && !charts.some((chart) => type.test(chart.type))) {
+      faults.push(`no ${type} chart`);
+    }
+  }
+  if (screen.tabs < (see.tabs ?? 0)) faults.push(`${screen.tabs} tabs`);
+  return faults;
+};
+
+/** Mistakes that are wrong in any UI. */
+const blemishes = ({ all, errors, charts }) => [
+  ...errors.map((error) => `error ${error}`),
+  ...(/\b(NaN|undefined|Infinity)\b|\[object/.exec(all) ?? [])
+    .slice(0, 1)
+    .map((word) => `shows ${word}`),
+  ...(/\d\.\d{6,}/.exec(all) ?? []).map((word) => `not rounded: ${word}`),
+  // The names of several series are on screen, and readers aren't programmers.
+  ...charts
+    .flatMap(({ y }) => (y.length > 1 ? y : []))
+    .filter((name) => /^[a-z][a-zA-Z0-9_]*$/.test(name))
+    .map((name) => `a series is called ${name}`),
+];
+
+const use = async (page, step, before) => {
+  const actions = [
+    ...(step.set ?? []).map(([label, value]) => ['set', label.source, value]),
+    ...(step.setAny ? [['setAny', step.setAny]] : []),
+    ...(step.click ? [['click', step.click.source]] : []),
+  ];
+  // Fields that only some of the right answers have.
+  for (const [label, value] of step.may ?? []) {
+    await page.evaluate(
+      ([pattern, next]) => window.page.set(pattern, next),
+      [label.source, value],
+    );
+  }
+  if (step.may) before = await page.evaluate(() => window.page.read());
+  for (const [action, ...args] of actions) {
+    const fault = await page.evaluate(
+      ([name, values]) => window.page[name](...values),
+      [action, args],
+    );
+    if (fault) return { faults: [fault], screen: before };
+  }
+  const screen = await page.evaluate(() => window.page.read());
+  const faults = compare(step.see ?? {}, screen, before);
+  const asked = screen.asks.slice(before.asks.length);
+  if (step.ask && !step.ask.test(asked.at(-1) ?? '')) {
+    faults.push(`asked ${JSON.stringify(asked.at(-1) ?? null)}`);
+  }
+  const isSame = JSON.stringify(screen) === JSON.stringify(before);
+  if (step.click && isSame) faults.push('the click did nothing');
+  if (step.changed && screen.visible === before.visible) {
+    faults.push('nothing changed');
+  }
+  return { faults, screen };
+};
+
+/** Runs in the page: whether every chart that can be seen is drawn. */
+const arePlotted = () =>
+  [...document.querySelectorAll('[data-chart]')].every(
+    (chart) => chart.clientWidth === 0 || chart.querySelector('canvas'),
+  );
+
+/** What is wrong with a reply. `shot` is a file for a screenshot, if any. */
+export const judge = async (page, request, reply, shot) => {
+  const [code, ...more] = codesOf(reply);
+  if (!request.ui) {
+    const isUI = code !== undefined || /export default function/.test(reply);
+    return isUI ? ['a UI nobody needs'] : [];
+  }
+  if (code === undefined) return ['no UI'];
+
+  await page.waitForFunction(() => window.page);
+  await page.evaluate((source) => window.page.show(source), code);
+  const isPlotted = await page
+    .waitForFunction(arePlotted, undefined, { timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (shot) await page.screenshot({ path: shot, fullPage: true });
+  let screen = await page.evaluate(() => window.page.read());
+  if (!screen.all.trim() && screen.charts.length === 0) {
+    return ['nothing drawn', ...blemishes(screen)];
+  }
+  const faults = compare(request.see ?? {}, screen);
+  for (const [i, step] of (request.steps ?? []).entries()) {
+    const result = await use(page, step, screen);
+    faults.push(...result.faults.map((fault) => `step ${i + 1}: ${fault}`));
+    screen = result.screen;
+  }
+  if (more.length > 0) faults.push(`${more.length + 1} UIs`);
+  if (!isPlotted) faults.push('a chart stays empty');
+  return [...faults, ...blemishes(screen)];
+};

@@ -10,6 +10,7 @@ await serve(
   {
     '/': { entry: `${here}/sandbox.tsx`, style },
     '/direct': { entry: `${here}/direct.tsx`, style, lax: true },
+    '/judge': { entry: `${here}/../../../eval/page.tsx`, style },
   },
   { port: Number(process.argv[2]) },
 );

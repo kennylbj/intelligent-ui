@@ -5,11 +5,17 @@
  * after    asked in the same chat, after that request
  * see      what must be on screen at the start:
  *            numbers  one of each group, whatever the unit
- *            text, words, notText, notRows, order (of the table rows)
+ *            text, words, notText
+ *            notRows  words that no table may hold
+ *            order    words that follow one another, as in a ranking
  *            chart    numbers in the charts; points: at least so many
+ *            chartType
  *            tabs     at least so many
+ *            current  where the steps stand, if they are drawn as steps
+ *            fresh    text that wasn't on screen before this step
  * steps    what the user does next, each with its own `see`:
  *            set      [label, value] pairs; setAny: change the first of a kind
+ *            may      the same, for fields that a right answer may not have
  *            click    a button; ask: what it must put into the message box
  *            changed  the text on screen must differ from before
  */
@@ -90,7 +96,7 @@ export const requests = [
     steps: [
       {
         set: [[/不良/, 27]],
-        see: { numbers: [[1.8]], text: /预警|超过|警|超出|偏高/ },
+        see: { numbers: [[1.8]], fresh: /预警|超过|警|超出|偏高/ },
       },
     ],
   },
@@ -108,7 +114,7 @@ export const requests = [
     id: 'd1',
     ask: '今年 1 到 6 月贷款余额（亿元）：1200、1230、1265、1290、1340、1388，画个趋势图。',
     ui: true,
-    see: { chart: [1200, 1388] },
+    see: { chart: [1200, 1388], chartType: /line|bar/ },
   },
   {
     id: 'd2',
@@ -132,7 +138,7 @@ export const requests = [
     id: 'd5',
     ask: '采购流程走到招标这一步了，流程是需求申报、预算审核、招标、评标、合同签订、验收，展示一下进度。',
     ui: true,
-    see: { text: /需求申报[\s\S]*验收/ },
+    see: { text: /需求申报[\s\S]*验收/, current: '招标' },
   },
   {
     id: 'd6',
@@ -150,14 +156,28 @@ export const requests = [
     id: 'd8',
     ask: '全年各月用电量（万度）：1月 32、2月 28、3月 30、4月 27、5月 29、6月 36、7月 45、8月 47、9月 38、10月 31、11月 30、12月 34。画图，并标出最高的月份和全年合计。',
     ui: true,
-    see: { numbers: [[407]], chart: [32, 47, 34] },
+    see: {
+      numbers: [[407]],
+      text: /最高[\s\S]{0,20}8\s*月|8\s*月[\s\S]{0,20}(最高|47)/,
+      chart: [32, 47, 34],
+    },
   },
   {
     id: 'd9',
     ask: '把督办事项做成带状态的看板，附各状态数量：系统升级 进行中、制度修订 已完成、网点检查 已超期、数据治理 进行中、培训计划 未开始。',
     ui: true,
     see: {
-      words: ['系统升级', '制度修订', '网点检查', '数据治理', '培训计划'],
+      words: [
+        '系统升级',
+        '制度修订',
+        '网点检查',
+        '数据治理',
+        '培训计划',
+        '已完成',
+        '已超期',
+        '未开始',
+      ],
+      text: /进行中\D{0,6}2|2\D{0,6}进行中/,
     },
   },
   {
@@ -201,7 +221,7 @@ export const requests = [
           [/退还/, true],
           [/移交/, true],
         ],
-        see: { text: /2\s*[/／项]|2\s*\/\s*5|40/ },
+        see: { fresh: /(?<!\d)(2|40)(?!\d)/ },
       },
     ],
   },
@@ -225,14 +245,17 @@ export const requests = [
           [/类型/, '事假'],
         ],
       },
-      { click: /起草|提交|生成/, ask: /3[\s\S]*家中有事|家中有事[\s\S]*3/ },
+      {
+        click: /起草|提交|生成|请假条/,
+        ask: /3[\s\S]*家中有事|家中有事[\s\S]*3/,
+      },
     ],
   },
   {
     id: 'v6',
     ask: '出一道反洗钱的单选题，用下拉框选答案，选完告诉我对不对并解释。',
     ui: true,
-    steps: [{ setAny: 'select', changed: true }],
+    steps: [{ setAny: 'select', see: { fresh: /正确|错|对/ }, changed: true }],
   },
   {
     id: 'v7',
@@ -318,7 +341,15 @@ export const requests = [
     ask: '做一个报销明细表单：可以一行一行添加（事项、金额），能删除，自动合计。先放两行示例：交通费 120、住宿费 480。',
     ui: true,
     see: { numbers: [[600]] },
-    steps: [{ click: /添加|新增|加一行|增加/ }],
+    steps: [
+      {
+        may: [
+          [/事项|名称|项目/, '餐费'],
+          [/金额/, 75],
+        ],
+        click: /添加|新增|加一行|增加/,
+      },
+    ],
   },
   {
     id: 'h3',
@@ -357,8 +388,8 @@ export const requests = [
     see: { numbers: [[16.29, 162889.46]] },
     steps: [
       {
-        set: [[/年限|年数|期限|时间|投资年|存/, 15]],
-        see: { numbers: [[20.79, 207892.82]], points: 15 },
+        set: [[/年限|年数|期限|时间|时长|投资年|存/, 15]],
+        see: { numbers: [[20.79, 207892.82]], points: 15, chartType: /line/ },
       },
     ],
   },

@@ -17,11 +17,16 @@ interface Input {
   label: string;
   value: unknown;
   options: unknown[];
+  min: number;
+  max: number;
   set: (value: unknown) => unknown;
 }
 
 const inputs = new Map<string, Input>();
-const charts = new Map<string, Record<string, unknown>[]>();
+const charts = new Map<
+  string,
+  { type: string; y: string[]; data: Record<string, unknown>[] }
+>();
 const asks: string[] = [];
 const errors: string[] = [];
 
@@ -37,7 +42,7 @@ const INPUTS: Record<string, string> = {
 /** Draws the real component and remembers how to use it. */
 const watched = (name: string, Real: ComponentType<any>) => {
   const kind = INPUTS[name];
-  if (!kind && name !== 'Chart') return Real;
+  if (!kind && name !== 'Chart' && name !== 'Stat') return Real;
   return (props: any) => {
     const id = useId();
     useEffect(() => {
@@ -47,16 +52,20 @@ const watched = (name: string, Real: ComponentType<any>) => {
           label: String(props.label ?? ''),
           value: props.value,
           options: Array.isArray(props.options) ? props.options : [],
+          min: Number(props.min ?? Number.NEGATIVE_INFINITY),
+          max: Number(props.max ?? Number.POSITIVE_INFINITY),
           set: (value) => props.onChange?.(value),
         });
-      } else {
-        const keys = [props.y].flat();
-        charts.set(
-          id,
-          (Array.isArray(props.data) ? props.data : []).map((row: any) =>
-            Object.fromEntries(keys.map((key) => [key, row?.[key]])),
-          ),
+      } else if (name === 'Chart') {
+        const y = [props.y].flat().map(String);
+        const rows = Array.isArray(props.data) ? props.data : [];
+        const data = rows.map((row: any) =>
+          Object.fromEntries(y.map((key) => [key, row?.[key]])),
         );
+        charts.set(id, { type: String(props.type), y, data });
+      } else if (props.value === null) {
+        // What the sandbox makes of NaN. The component shows a dash.
+        errors.push(`${props.label} is not a number`);
       }
     });
     useEffect(
@@ -94,29 +103,27 @@ const settle = async () => {
   }
 };
 
-/** The texts on screen, with a space between two elements. */
-const texts = (hidden: boolean) => {
+/** The texts on screen, piece by piece. */
+const texts = (hidden: boolean): string[] => {
   const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
-  let all = '';
-  let before: Element | null = null;
+  const all: string[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement as HTMLElement;
-    if (!hidden && !parent.checkVisibility()) continue;
-    // Ant Design splits a number into two elements at its decimal point.
-    const number = parent.closest('.ant-statistic-content-value');
-    all += (number && number === before ? '' : ' ') + node.nodeValue;
-    before = number;
+    if (parent.closest('[aria-hidden="true"]')) continue;
+    if (hidden || parent.checkVisibility()) all.push(node.nodeValue ?? '');
   }
   return all;
 };
 
 const page = {
   read: () => ({
-    all: texts(true),
-    visible: texts(false),
-    rows: [...box.querySelectorAll('tbody tr.ant-table-row')].map(
+    all: texts(true).join(' '),
+    visible: texts(false).join(' '),
+    pieces: texts(false),
+    rows: [...box.querySelectorAll('tbody tr:not([aria-hidden])')].map(
       (row) => row.textContent ?? '',
     ),
+    current: box.querySelector('.ant-steps-item-active')?.textContent ?? null,
     charts: [...charts.values()],
     tabs: box.querySelectorAll('[role="tabpanel"]').length,
     values: [...inputs.values()].map(({ label, value }) => [label, value]),
@@ -138,6 +145,7 @@ const page = {
         await settle();
         return null;
       }
+      return page.click(`^${value}$`);
     }
     if (!input && typeof value === 'number') {
       const numbers = all.filter(({ kind }) => kind === 'number');
@@ -146,6 +154,9 @@ const page = {
     }
     if (!input) return `no input for ${pattern}`;
     let next = value;
+    if (typeof value === 'number') {
+      next = Math.min(Math.max(value, input.min), input.max);
+    }
     if (input.kind === 'select') {
       // The program chose the values; the request only knows the words.
       const option = input.options.find((item: any) =>
@@ -166,10 +177,10 @@ const page = {
   setAny: async (kind: string): Promise<string | null> => {
     const input = [...inputs.values()].find((item) => item.kind === kind);
     const option = input?.options.find(
-      (item: any) => item?.value !== input.value && item?.value !== '',
+      (item: any) => ![input.value, ''].includes(item?.value ?? item),
     ) as any;
     if (!input || !option) return `no ${kind} to change`;
-    await input.set(option.value);
+    await input.set(option.value ?? option);
     await settle();
     return null;
   },
