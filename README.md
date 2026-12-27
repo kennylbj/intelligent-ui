@@ -121,6 +121,22 @@ A component gets data and elements in its props. Functions reach it only through
 
 Use `useDraft` in every field the user types in. The sandbox answers a few milliseconds after each key press, and without the hook letters typed in the middle of a text are lost.
 
+## Testing a model
+
+Models differ in how well they write UIs. This asks one 48 requests in Chinese, 40 for a UI and 8 for plain text:
+
+```sh
+pnpm build
+EVAL_URL=https://host/v1 EVAL_KEY=... EVAL_MODEL=... pnpm eval:run my-model
+pnpm eval:check my-model
+```
+
+The first run saves the replies in `eval/results/my-model/`. The check draws them, uses them like a person would, and compares the results. A model passes if at least 95% of the UIs are right and no request for plain text got one. Do it twice, because replies vary.
+
+`EVAL_PROMPT=file` sends your own system prompt, with `{{guide}}` where the guide belongs. The other settings are at the top of `eval/run.mjs`.
+
+If only another computer can reach the model, copy `eval/` and `dist/guide.zh.md` there, in the same folders. `node eval/run.mjs my-model` needs nothing but Node 22. Then bring back `eval/results/my-model/` for the check.
+
 ## Development
 
 See [AGENTS.md](AGENTS.md).
