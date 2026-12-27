@@ -70,7 +70,7 @@ export const toLabel = (value: unknown, children?: ReactNode): ReactNode =>
   cut(toText(value, children), 200);
 
 /** What a table shows in one cell. */
-export const toCell = (value: unknown): ReactNode => cut(toNode(value), 1000);
+export const toCell = (value: unknown): ReactNode => cut(toNode(value), 500);
 
 export const oneOf = <Word extends string>(
   value: unknown,

@@ -57,9 +57,13 @@ export type PropsOf<C extends ComponentSpec> = Declared<C['props']> &
   Change<C['props']> &
   (C extends { accepts: infer A } ? Partial<Declared<A> & Change<A>> : unknown);
 
+/** Tells from the props how many elements a component puts on the page. */
+export type SizeOf = (props: Readonly<Record<string, unknown>>) => number;
+
 export interface Kit {
   readonly spec: KitSpec;
   readonly components: Readonly<Record<string, ComponentType<any>>>;
+  readonly sizes: Readonly<Record<string, SizeOf | undefined>>;
 }
 
 export interface TypedKit<S extends KitSpec> extends Kit {
@@ -69,8 +73,14 @@ export interface TypedKit<S extends KitSpec> extends Kit {
   };
 }
 
-/** Joins component descriptions with the React components that draw them. */
+/**
+ * Joins component descriptions with the React components that draw them.
+ *
+ * `sizes` is for components that draw much from little, such as a table: a
+ * program could otherwise keep the page busy for a long time.
+ */
 export const defineKit = <const S extends KitSpec>(
   spec: S,
   components: { readonly [K in keyof S]: ComponentType<PropsOf<S[K]>> },
-): TypedKit<S> => ({ spec, components });
+  sizes: { readonly [K in keyof S]?: SizeOf } = {},
+): TypedKit<S> => ({ spec, components, sizes });

@@ -3,6 +3,7 @@ export {
   defineKit,
   type Kit,
   type PropsOf,
+  type SizeOf,
   type TypedKit,
 } from './defineKit.js';
 export { useDraft } from './useDraft.js';

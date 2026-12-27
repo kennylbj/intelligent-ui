@@ -74,7 +74,7 @@ const open = (options: Partial<SessionOptions> = {}) =>
 /** A session that has drawn its first source. */
 const opened = (options?: Partial<SessionOptions>) => {
   const session = open(options);
-  session.load('one', true);
+  session.load('one', { fresh: true });
   worker().ready();
   worker().draw('A');
   events = [];
@@ -94,7 +94,7 @@ describe('loading', () => {
   test('starts a Worker with the first source only', () => {
     const session = open();
     expect(FakeWorker.all).toHaveLength(0);
-    session.load('one', true);
+    session.load('one', { fresh: true });
     expect(worker().got).toHaveLength(0);
     worker().ready();
     expect(worker().last).toMatchObject({
@@ -110,11 +110,11 @@ describe('loading', () => {
 
   test('skips versions that are out of date', () => {
     const session = open();
-    session.load('one', true);
-    session.load('two', false);
+    session.load('one', { fresh: true });
+    session.load('two');
     worker().ready();
-    session.load('three', false);
-    session.load('four', false);
+    session.load('three');
+    session.load('four');
     worker().draw('B');
     worker().draw('D');
     expect(
@@ -124,7 +124,7 @@ describe('loading', () => {
 
   test('a broken version keeps the one before', async () => {
     const session = opened();
-    session.load('two', false);
+    session.load('two');
     worker().fail(failure);
     const done = session.call('h', [], true);
     expect(worker().last).toMatchObject({ type: 'call', handler: 'h' });
@@ -137,26 +137,26 @@ describe('loading', () => {
 describe('another program', () => {
   test('starts without the state of the one before', () => {
     const session = opened();
-    session.load('other', true);
+    session.load('other', { fresh: true });
     expect(worker().last).toMatchObject({ state: null, fresh: true });
   });
 
   test('stays another one until something of it is drawn', () => {
     const session = opened();
-    session.load('oth', true);
+    session.load('oth', { fresh: true });
     worker().fail(failure);
-    session.load('other', false);
+    session.load('other');
     expect(worker().last).toMatchObject({ source: 'other', fresh: true });
     worker().draw('B');
-    session.load('other, longer', false);
+    session.load('other, longer');
     expect(worker().last).toMatchObject({ fresh: false });
   });
 
   test('is not forgotten when a longer version takes its place', () => {
     const session = opened();
-    session.load('two', false);
-    session.load('oth', true);
-    session.load('other', false);
+    session.load('two');
+    session.load('oth', { fresh: true });
+    session.load('other');
     worker().draw('A');
     expect(worker().last).toMatchObject({ source: 'other', fresh: true });
   });
@@ -209,7 +209,7 @@ describe('calls', () => {
     worker().draw('B', { asks: ['typed'] });
     void session.call('a', [], true);
     worker().draw('C', { asks: ['one', 'two'] });
-    session.load('two', false);
+    session.load('two');
     worker().draw('D', { asks: ['loaded'] });
     expect(events).toEqual(['draw B', 'draw C', 'ask two', 'draw D']);
   });
@@ -229,7 +229,7 @@ describe('suspending', () => {
     const first = opened({ pool });
     const firstWorker = worker();
     const second = open({ pool });
-    second.load('other', true);
+    second.load('other', { fresh: true });
     expect(firstWorker.ended).toBe(true);
     worker().ready();
 
@@ -258,10 +258,10 @@ describe('suspending', () => {
     const pool = new WorkerPool(1);
     const first = opened({ pool });
     const second = open({ pool });
-    second.load('other', true);
+    second.load('other', { fresh: true });
     worker().ready();
     worker().draw('X');
-    first.load('one, longer', false);
+    first.load('one, longer');
     worker().ready();
     expect(worker().last).toMatchObject({
       source: 'one, longer',
@@ -281,8 +281,49 @@ test.each([
   const [unsaved] = FakeWorker.all;
   opened({ pool });
   const saved = worker();
-  open({ pool }).load('other', true);
+  open({ pool }).load('other', { fresh: true });
   expect([unsaved?.ended, saved.ended]).toEqual([false, true]);
+});
+
+describe('a state that does not fit', () => {
+  test('is given up when the UI comes back', async () => {
+    const pool = new WorkerPool(1);
+    const first = opened({ pool });
+    open({ pool }).load('other', { fresh: true });
+    worker().ready();
+    worker().draw('X');
+    const done = first.call('a', [], true);
+    worker().ready();
+    events = [];
+    worker().fail(failure);
+    expect(worker().last).toMatchObject({ source: 'one', fresh: true });
+    worker().draw('A');
+    expect(worker().last).toMatchObject({ type: 'call' });
+    worker().draw('B');
+    await done;
+    expect(events).toEqual(['draw B']);
+  });
+
+  test('is given up for the last version only', () => {
+    const session = opened();
+    session.load('two');
+    worker().fail(failure);
+    expect(events).toEqual(['broken render two']);
+    session.load('two', { final: true });
+    worker().fail(failure);
+    expect(worker().last).toMatchObject({ source: 'two', fresh: true });
+    worker().draw('B');
+    expect(events).toEqual(['broken render two', 'draw B']);
+  });
+
+  test('is not to blame when it fails without it too', () => {
+    const session = opened();
+    session.load('two', { final: true });
+    worker().fail(failure);
+    worker().fail(failure);
+    expect(worker().got).toHaveLength(3);
+    expect(events).toEqual(['broken render two']);
+  });
 });
 
 describe('a Worker that does not answer', () => {
@@ -312,7 +353,7 @@ describe('a Worker that does not answer', () => {
     await done;
     expect(events).toEqual(['error timeout', 'broken timeout null']);
     await session.call('a', [], true);
-    session.load('two', false);
+    session.load('two');
     expect(FakeWorker.all).toHaveLength(2);
   });
 
@@ -342,7 +383,7 @@ describe('a Worker that does not answer', () => {
       vi.advanceTimersByTime(1100);
     }
     expect(events.at(-1)).toBe('broken timeout null');
-    session.load('other', true);
+    session.load('other', { fresh: true });
     worker().ready();
     worker().draw('C');
     expect(events.at(-1)).toBe('draw C');
@@ -350,7 +391,7 @@ describe('a Worker that does not answer', () => {
 
   test('is not blamed for an answer that arrives in time', () => {
     const session = opened();
-    session.load('two', false);
+    session.load('two');
     vi.advanceTimersByTime(900);
     worker().draw('B');
     vi.advanceTimersByTime(5000);
@@ -365,7 +406,7 @@ describe('a Worker that cannot be used', () => {
     ['speaks another version', () => worker().ready(PROTOCOL + 1)],
   ])('because it %s', async (_, happen) => {
     const session = open();
-    session.load('one', true);
+    session.load('one', { fresh: true });
     const call = session.call('a', [], true);
     happen();
     await call;
@@ -379,7 +420,7 @@ describe('a Worker that cannot be used', () => {
         throw new Error('blocked');
       },
     });
-    session.load('one', true);
+    session.load('one', { fresh: true });
     expect(events).toEqual(['broken sandbox null']);
   });
 });
@@ -389,7 +430,7 @@ test('closing settles all calls and frees the place', async () => {
   const session = opened({ pool });
   const calls = [session.call('a', [], true), session.call('b', [], true)];
   const other = open({ pool });
-  other.load('other', true);
+  other.load('other', { fresh: true });
   session.close();
   await Promise.all(calls);
   expect(FakeWorker.all).toHaveLength(2);

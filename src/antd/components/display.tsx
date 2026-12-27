@@ -17,11 +17,8 @@ import {
   toPlain,
   toText,
 } from '../read.js';
+import { MOST } from '../sizes.js';
 import { useBlockStyle } from './layout.js';
-
-const PAGE_SIZE = 15;
-const MAX_COLUMNS = 50;
-const MAX_STEPS = 100;
 
 export const Stat = ({ label, value, unit, tone }: Props<'Stat'>) => {
   const { token } = theme.useToken();
@@ -82,11 +79,11 @@ export const Table = ({ columns, rows }: Props<'Table'>) => {
       size="small"
       style={useBlockStyle()}
       scroll={{ x: 'max-content' }}
-      pagination={lines.length > PAGE_SIZE && { pageSize: PAGE_SIZE }}
+      pagination={lines.length > MOST.rows && { pageSize: MOST.rows }}
       dataSource={lines}
       columns={toList<Props<'Table'>['columns'][number]>(
         columns,
-        MAX_COLUMNS,
+        MOST.columns,
       ).map((column, i) => ({
         key: i,
         title: toLabel(column?.title ?? column?.key ?? column),
@@ -101,7 +98,7 @@ export const Steps = ({ items, current }: Props<'Steps'>) => (
     orientation="vertical"
     size="small"
     current={toNumber(current) ?? 0}
-    items={toList<Props<'Steps'>['items'][number]>(items, MAX_STEPS).map(
+    items={toList<Props<'Steps'>['items'][number]>(items, MOST.steps).map(
       (item) => ({
         title: toLabel(item?.title),
         content: toText(item?.description),

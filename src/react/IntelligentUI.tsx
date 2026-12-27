@@ -13,7 +13,7 @@ import { autoclose } from '../core/autoclose.js';
 import { LIMITS } from '../core/limits.js';
 import type { Failure, Node } from '../core/protocol.js';
 import type { Kit } from '../kit/defineKit.js';
-import { Boundary, drawNode, isBlank, type Target } from './draw.js';
+import { Boundary, drawTree, isBlank, type Target } from './draw.js';
 import { Session } from './session.js';
 
 export interface IntelligentUIProps {
@@ -119,10 +119,18 @@ class Crashes {
   }
 }
 
+/**
+ * Whether a source is a longer version of another one. Hosts differ in what
+ * they put after the last line while it grows: a line break, or the first
+ * characters of the closing fence.
+ */
+const isLonger = (source: string, last: string): boolean =>
+  source.startsWith(last.replace(/[\s`]+$/, ''));
+
 // The same elements for the same drawing: a component that crashed is only
 // tried again when there is something new to draw.
 const Drawing = memo(({ tree, target }: { tree: Node; target: Target }) =>
-  drawNode(tree, 'root', target),
+  drawTree(tree, target),
 );
 
 export const IntelligentUI = ({
@@ -141,9 +149,10 @@ export const IntelligentUI = ({
   const [broken, setBroken] = useState<Broken | null>(null);
   const [crashes] = useState(() => new Crashes());
 
-  const latest = useRef({ onAsk, onError, createWorker, streaming, session });
+  const now = { onAsk, onError, createWorker, streaming, session, broken };
+  const latest = useRef(now);
   useEffect(() => {
-    latest.current = { onAsk, onError, createWorker, streaming, session };
+    latest.current = now;
   });
   const [touch] = useState(() => () => latest.current.session?.touch());
   const near = useNear(box, touch);
@@ -153,10 +162,10 @@ export const IntelligentUI = ({
     const next = new Session({
       names: Object.keys(kit.spec),
       createWorker: () => latest.current.createWorker(),
-      onDrawing: (drawing) => {
+      onDrawing: (drawing, isNewSource) => {
         crashes.clear();
         setTree(drawing);
-        setBroken(null);
+        if (isNewSource) setBroken(null);
       },
       onBroken: (failure, code) => setBroken({ failure, source: code }),
       onError: (failure) => latest.current.onError?.(failure),
@@ -170,6 +179,7 @@ export const IntelligentUI = ({
     by: null as Session | null,
     source: '',
     code: '',
+    final: false,
     at: Number.NEGATIVE_INFINITY,
   });
   useEffect(() => {
@@ -178,14 +188,20 @@ export const IntelligentUI = ({
       const code = streaming ? autoclose(source) : source;
       const last = loads.current;
       const isNew = last.by !== session;
-      if (code === null || (!isNew && last.code === code)) return;
-      const fresh = isNew || !source.startsWith(last.source);
-      loads.current = { by: session, source, code, at: performance.now() };
+      if (code === null) return;
+      if (!isNew && last.code === code) {
+        // The last version gets a second chance: see `canStartAgain`.
+        const isBroken = latest.current.broken?.source === code;
+        if (streaming || last.final || !isBroken) return;
+      }
+      const fresh = isNew || !isLonger(source, last.source);
+      const at = performance.now();
+      loads.current = { by: session, source, code, final: !streaming, at };
       if (fresh) {
         setTree(null);
         setBroken(null);
       }
-      session.load(code, fresh);
+      session.load(code, { fresh, final: !streaming });
     };
     const wait = streaming
       ? loads.current.at + LIMITS.recompile - performance.now()

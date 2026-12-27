@@ -1,6 +1,7 @@
 import type { EChartsOption } from 'echarts';
 import { text } from './locale/zh/text.js';
 import { toList, toNumber, toPlain } from './read.js';
+import { MOST } from './sizes.js';
 
 /*
  * Eight hues in a fixed order. The order is what keeps neighbours apart for
@@ -27,9 +28,6 @@ const DARK = [
   '#eb6263',
 ];
 
-const MAX_ROWS = 1000;
-const MAX_SERIES = 20;
-const MAX_MARKS = 5000;
 const MAX_NAME = 50;
 
 /** With more marks than this, values are left to the axis and the tooltip. */
@@ -69,9 +67,9 @@ export const readChart = (props: {
 }): ChartData | null => {
   const y = [...new Set([props.y].flat())]
     .filter((key) => key !== undefined && key !== null)
-    .slice(0, MAX_SERIES)
+    .slice(0, MOST.series)
     .map(toPlain);
-  const most = Math.min(MAX_ROWS, Math.floor(MAX_MARKS / (y.length || 1)));
+  const most = Math.min(MOST.points, Math.floor(MOST.marks / (y.length || 1)));
   const rows = toList<Record<string, unknown>>(props.data, most).filter(
     (row) => typeof row === 'object' && row !== null,
   );
@@ -111,7 +109,7 @@ export const chartOption = (
   // There are no more than eight hues that everyone can tell apart. Further
   // series are grey, and told apart by the tooltip.
   const hues = theme.dark ? DARK : LIGHT;
-  const color = [...hues, ...Array(MAX_SERIES).fill(theme.quiet)];
+  const color = [...hues, ...Array(MOST.series).fill(theme.quiet)];
   const label = { color: theme.quiet, fontFamily: theme.font };
   const valueLabel = {
     ...label,

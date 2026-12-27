@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
 import { type Props, toLabel, toPlain } from '../read.js';
+import { MOST } from '../sizes.js';
 
 const GAP = 12;
 
@@ -69,8 +70,6 @@ const TabsContext = /* @__PURE__ */ createContext<{
   add: (tab: Tab) => () => void;
 } | null>(null);
 
-const MAX_TABS = 50;
-
 const byPosition = (a: Tab, b: Tab) =>
   a.element.compareDocumentPosition(b.element) &
   Node.DOCUMENT_POSITION_FOLLOWING
@@ -81,7 +80,7 @@ const byPosition = (a: Tab, b: Tab) =>
 export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
   const [registered, setRegistered] = useState(new Map<string, Tab>());
   const tabs = useMemo(
-    () => [...registered.values()].sort(byPosition).slice(0, MAX_TABS),
+    () => [...registered.values()].sort(byPosition).slice(0, MOST.tabs),
     [registered],
   );
   const [chosen, choose] = useState<string>();

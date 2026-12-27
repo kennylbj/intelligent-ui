@@ -11,29 +11,34 @@ import {
   TextInput,
 } from './components/inputs.js';
 import { Section, Stack, TabItem, Tabs } from './components/layout.js';
+import { sizes } from './sizes.js';
 import { spec } from './spec.js';
 
 /** The Ant Design components, with descriptions in Chinese. */
-export const antdKit = /* @__PURE__ */ defineKit(spec, {
-  Stack,
-  Section,
-  Stat,
-  Note,
-  Text,
-  Tag,
-  Table,
-  Chart,
-  Tabs,
-  TabItem,
-  Steps,
-  Slider,
-  NumberInput,
-  Select,
-  Switch,
-  Checkbox,
-  TextInput,
-  Button,
-});
+export const antdKit = /* @__PURE__ */ defineKit(
+  spec,
+  {
+    Stack,
+    Section,
+    Stat,
+    Note,
+    Text,
+    Tag,
+    Table,
+    Chart,
+    Tabs,
+    TabItem,
+    Steps,
+    Slider,
+    NumberInput,
+    Select,
+    Switch,
+    Checkbox,
+    TextInput,
+    Button,
+  },
+  sizes,
+);
 
 export {
   Button,

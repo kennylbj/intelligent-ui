@@ -71,7 +71,7 @@ const watched = (name: string, Real: ComponentType<any>) => {
 };
 
 const kit: Kit = {
-  spec: antdKit.spec,
+  ...antdKit,
   components: Object.fromEntries(
     Object.entries(antdKit.components).map(([name, Real]) => [
       name,

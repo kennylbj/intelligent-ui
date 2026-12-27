@@ -4,7 +4,9 @@ import {
   createElement,
   Fragment,
   type ReactNode,
+  useEffect,
 } from 'react';
+import { LIMITS } from '../core/limits.js';
 import type { Element, Node, Value } from '../core/protocol.js';
 import { type KitSpec, type PropKind, propKinds } from '../core/spec.js';
 import type { Kit } from '../kit/defineKit.js';
@@ -14,6 +16,12 @@ export interface Target {
   /** Runs a handler of the program; `click` when a user pressed something. */
   call: (handler: string, args: Value[], click: boolean) => Promise<void>;
   onCrash: (component: string, error: unknown) => void;
+}
+
+/** One pass over a drawing. */
+interface Pass extends Target {
+  /** How much may still be drawn. */
+  left: number;
 }
 
 /** HTML tags for text. They are drawn without any attributes. */
@@ -71,9 +79,15 @@ const toValue = (value: unknown, depth = 0): Value | undefined => {
   return data;
 };
 
+interface BoundaryProps {
+  name: string;
+  onCrash: Target['onCrash'];
+  children: ReactNode;
+}
+
 /** One broken component is left out; the rest of the UI stays. */
 export class Boundary extends Component<
-  { name: string; onCrash: Target['onCrash']; children: ReactNode },
+  BoundaryProps,
   { crashed: boolean; children: ReactNode }
 > {
   override state = { crashed: false, children: this.props.children };
@@ -99,19 +113,29 @@ export class Boundary extends Component<
   }
 }
 
+/** Stands for the first component for which there is no room. */
+const TooMuch = ({
+  name,
+  onCrash,
+}: Pick<BoundaryProps, 'name' | 'onCrash'>) => {
+  // After every drawing: what an earlier one reported is forgotten.
+  useEffect(() => onCrash(name, new Error('There is too much to draw')));
+  return null;
+};
+
 /** Data for a component. Elements in it are drawn; nothing in it can run. */
-const readData = (value: Value, key: string, target: Target): unknown => {
+const readData = (value: Value, key: string, pass: Pass): unknown => {
   if (typeof value !== 'object' || value === null) return value;
   if (Array.isArray(value)) {
-    return value.map((item, i) => readData(item, String(i), target));
+    return value.map((item, i) => readData(item, String(i), pass));
   }
   if ('$el' in value) {
-    return drawNode(value.$el as unknown as Element, key, target);
+    return drawNode(value.$el as unknown as Element, key, pass);
   }
   return Object.fromEntries(
     Object.entries(value).map(([name, item]) => [
       name,
-      readData(item, name, target),
+      readData(item, name, pass),
     ]),
   );
 };
@@ -125,49 +149,50 @@ const readProp = (
   value: Value,
   kind: PropKind,
   name: string,
-  target: Target,
+  pass: Pass,
 ): unknown => {
   const handler =
     typeof value === 'object' && value !== null && !Array.isArray(value)
       ? value.$fn
       : undefined;
   if (kind === 'data') {
-    return handler === undefined ? readData(value, name, target) : undefined;
+    return handler === undefined ? readData(value, name, pass) : undefined;
   }
   if (typeof handler !== 'string') return undefined;
   return (...args: unknown[]) =>
-    target.call(
+    pass.call(
       handler,
       args.map((arg) => toValue(arg) ?? null),
       kind === 'action',
     );
 };
 
-/** Turns a drawing into React elements, from known components only. */
-export const drawNode = (
-  node: Node,
-  key: string,
-  target: Target,
-): ReactNode => {
+const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   if (typeof node === 'string') return node;
   const { t: type, p: props = {}, c: nodes = [] } = node;
-  const children = nodes.map((child) =>
-    drawNode(child, typeof child === 'string' ? '' : child.k, target),
-  );
+  const drawChildren = () =>
+    nodes.map((child) =>
+      drawNode(child, typeof child === 'string' ? '' : child.k, pass),
+    );
   if (TAGS.has(type)) {
     if (EMPTY.has(type)) return createElement(type, { key });
     const style = type === 'pre' ? WRAPPED : undefined;
-    return createElement(type, { key, style }, ...children);
+    return createElement(type, { key, style }, ...drawChildren());
   }
 
-  const { kit, onCrash } = target;
+  const { kit, onCrash } = pass;
   const kinds = kindsOf(kit.spec, type);
-  if (!kinds) return createElement(Fragment, { key }, ...children);
+  if (!kinds) return createElement(Fragment, { key }, ...drawChildren());
+
+  // Before the children, so that what is left out is always the end.
+  if (pass.left < 0) return null;
+  pass.left -= kit.sizes[type]?.(props) ?? LIMITS.defaultSize;
+  if (pass.left < 0) return <TooMuch key={key} name={type} onCrash={onCrash} />;
 
   const known: Record<string, unknown> = {};
   for (const [name, kind] of kinds) {
     if (Object.hasOwn(props, name)) {
-      const value = readProp(props[name] as Value, kind, name, target);
+      const value = readProp(props[name] as Value, kind, name, pass);
       if (value !== undefined) known[name] = value;
     }
   }
@@ -176,11 +201,15 @@ export const drawNode = (
       {createElement(
         kit.components[type] as ComponentType<any>,
         known,
-        ...children,
+        ...drawChildren(),
       )}
     </Boundary>
   );
 };
+
+/** Turns a drawing into React elements, from known components only. */
+export const drawTree = (tree: Node, target: Target): ReactNode =>
+  drawNode(tree, 'root', { ...target, left: LIMITS.size });
 
 /** Nothing to see yet, such as a layout whose content hasn't arrived. */
 export const isBlank = (node: Node): boolean =>

@@ -14,8 +14,8 @@ export interface SessionOptions {
   /** Names of the components a program may use. */
   names: string[];
   createWorker: () => Worker;
-  /** A new drawing. */
-  onDrawing: (tree: Node) => void;
+  /** A new drawing: of a new source, or after an action. */
+  onDrawing: (tree: Node, isNewSource: boolean) => void;
   /** A source can't be drawn. Null stands for whatever source comes. */
   onBroken: (failure: Failure, source: string | null) => void;
   /** An action failed; the drawing on screen still stands. */
@@ -24,8 +24,15 @@ export interface SessionOptions {
   pool?: WorkerPool;
 }
 
+interface LoadOptions {
+  /** Another program, and not a longer version of the one before. */
+  fresh?: boolean;
+  /** Nothing more will come. */
+  final?: boolean;
+}
+
 type Job =
-  | { type: 'load'; source: string; fresh: boolean }
+  | ({ type: 'load'; source: string } & Required<LoadOptions>)
   | {
       type: 'call';
       handler: string;
@@ -58,7 +65,12 @@ export class Session implements Tenant {
   private givenUp = false;
 
   private queue: Job[] = [];
-  private current: { id: number; job: Job | null } | null = null;
+  private current: {
+    id: number;
+    job: Job | null;
+    /** A `load` that goes on with a state. */
+    hasState: boolean;
+  } | null = null;
 
   /** The last source that could be drawn, and its state. */
   private source: string | null = null;
@@ -82,11 +94,11 @@ export class Session implements Tenant {
     return this.source === null || (this.state !== null && !this.lossy);
   }
 
-  /**
-   * Draws a source. Only the newest one that is waiting counts. `fresh` says
-   * that it is another program and not a longer version of the one before.
-   */
-  load(source: string, fresh: boolean): void {
+  /** Draws a source. Only the newest one that is waiting counts. */
+  load(
+    source: string,
+    { fresh = false, final = false }: LoadOptions = {},
+  ): void {
     if (this.closed) return;
     if (this.givenUp) {
       if (!fresh) return;
@@ -99,6 +111,7 @@ export class Session implements Tenant {
       type: 'load',
       source,
       fresh: fresh || (skipped?.type === 'load' && skipped.fresh),
+      final,
     });
     this.pump();
   }
@@ -233,7 +246,8 @@ export class Session implements Tenant {
       : never,
   ): void {
     const id = ++this.lastId;
-    this.current = { id, job };
+    const hasState = message.type === 'load' && !message.fresh;
+    this.current = { id, job, hasState };
     this.worker?.postMessage({ ...message, id });
     this.arm(LIMITS.answer);
   }
@@ -249,8 +263,12 @@ export class Session implements Tenant {
     } else {
       if (message.id !== this.current?.id) return;
       clearTimeout(this.timer);
-      const { job } = this.current;
+      const { job, hasState } = this.current;
       this.current = null;
+      if (!message.drawing && hasState && this.canStartAgain(job, message)) {
+        this.startAgain(job);
+        return;
+      }
       this.apply(job, message);
       if (job) {
         this.kills = 0;
@@ -259,6 +277,26 @@ export class Session implements Tenant {
     }
     this.pump();
     this.pool.rest();
+  }
+
+  /**
+   * The state may not fit: it can miss something that only the last Worker
+   * knew. Better a UI without it than none, unless there is more to come and
+   * the drawing on screen can stay.
+   */
+  private canStartAgain(job: Job | null, { error }: ResultMessage): boolean {
+    const isLast = job === null || (job.type === 'load' && job.final);
+    return isLast && error?.code === 'render';
+  }
+
+  private startAgain(job: Job | null): void {
+    this.send(job, {
+      type: 'load',
+      source: job?.type === 'load' ? job.source : (this.source ?? ''),
+      names: this.options.names,
+      state: null,
+      fresh: true,
+    });
   }
 
   private apply(job: Job | null, { drawing, error }: ResultMessage): void {
@@ -271,7 +309,7 @@ export class Session implements Tenant {
         this.source = job.source;
         this.changing = false;
       }
-      if (job) onDrawing(drawing.tree);
+      if (job) onDrawing(drawing.tree, job.type === 'load');
       if (error) onError(error);
       const text = drawing.asks.at(-1);
       if (job?.type === 'call' && job.click && text) onAsk(text);

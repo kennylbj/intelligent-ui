@@ -197,6 +197,80 @@ describe('a reply that has just finished', () => {
   });
 });
 
+describe('what the user typed stays', () => {
+  const field = (end: string) =>
+    `export default function App() { const [v, setV] = useState(''); return (<Stack><Input label="a" value={v} onChange={setV} />${end}`;
+  const type = async (value: string) => {
+    const input = await screen.findByLabelText('a');
+    fireEvent.change(input, { target: { value } });
+    await quiet();
+  };
+
+  // Hosts put a line break after the last line, or let the first characters
+  // of the closing fence through.
+  test.each([
+    ['with a line break at the end', '\n'],
+    ['with a part of the closing fence', '\n``'],
+  ])('while the reply grows %s', async (_, end) => {
+    const view = show(field('<b>1</b>') + end, true);
+    await type('typed');
+    view.update(field('<b>1</b><b>2</b>') + end, true);
+    await view.shows('12');
+    view.update(field('<b>1</b><b>2</b></Stack>); }') + end, true);
+    await quiet();
+    view.update(field('<b>1</b><b>2</b></Stack>); }'));
+    await quiet();
+    expect(screen.getByLabelText<HTMLInputElement>('a').value).toBe('typed');
+  });
+
+  test('when a helper follows after the component', async () => {
+    const source = `${field('{v}</Stack>); }')}\nconst months = 12;`;
+    const view = show(source.slice(0, source.indexOf('\nconst')), true);
+    await type('typed');
+    view.update(source.slice(0, source.indexOf('ths')), true);
+    await quiet();
+    view.update(source);
+    await quiet();
+    expect(view.container.textContent).toBe('typed');
+    expect(errors).toEqual([]);
+  });
+});
+
+describe('a finished reply', () => {
+  test('that does not work with the state so far starts without it', async () => {
+    // The effect filled the variable of the version before.
+    const source = `let cache = null;
+      export default function App() {
+        const [ready, setReady] = useState(false);
+        useEffect(() => { cache = [1, 2]; setReady(true); }, []);
+        return (<Stack><Text content={ready ? cache.length : 'no'} /><Text content="!" /></Stack>);
+      }`;
+    const view = show(
+      source.slice(0, source.indexOf('<Text content="!"')),
+      true,
+    );
+    await view.shows('2');
+    view.update(source);
+    await view.shows('2!');
+    expect(errors).toEqual([]);
+  });
+
+  test('that is broken stays broken when the user goes on', async () => {
+    const source = app(
+      '<Button label="add" onClick={() => setN(n + 1)} />{n}',
+      'const [n, setN] = useState(0)',
+    );
+    const view = show(source.slice(0, source.indexOf('</Stack>')), true);
+    await view.shows('add0');
+    view.update(source.replace('{n}', '{n}{missing}'));
+    fireEvent.click(screen.getByText('add'));
+    await view.shows('failed');
+    await quiet();
+    expect(view.container.textContent).toBe('failed');
+    expect(errors).toHaveLength(1);
+  });
+});
+
 describe('another source in the same place', () => {
   test('starts anew when it is another program', async () => {
     const view = show(counter);
@@ -267,6 +341,17 @@ describe('a component that crashes', () => {
     }
     expect(errors).toEqual(['render <Fragile> broken']);
   });
+});
+
+test('what is too much is left out from the end', async () => {
+  props.kit = { ...kit, sizes: { Text: ({ content }) => Number(content) } };
+  const view = show(
+    app(
+      '<Text content="6000" /><Stack><Text content="3900" /></Stack><Text content="3000" /><Text content="1" /><Fragile />',
+    ),
+  );
+  await view.shows('60003900');
+  expect(errors).toEqual(['render <Text> There is too much to draw']);
 });
 
 describe('inside the page', () => {

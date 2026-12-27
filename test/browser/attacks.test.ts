@@ -207,6 +207,31 @@ test.describe('a short program can not fill the page', () => {
     });
   }
 
+  // Each of them is small enough, but not all together.
+  for (const [name, count, jsx] of [
+    [
+      'tables',
+      100,
+      '<Table key={i} columns={Array(50).fill(0)} rows={Array(15).fill(0)} />',
+    ],
+    ['steps', 200, `<Steps key={i} items={Array(100).fill({ title: 'x' })} />`],
+    [
+      'charts',
+      300,
+      '<Chart key={i} type="bar" x="a" y={["b"]} data={[{ a: 1, b: 1 }]} />',
+    ],
+  ] as const) {
+    test(`with many ${name}`, async ({ sandbox }) => {
+      await sandbox.show(app(`<Text content="top" />${many(count, jsx)}`));
+      await expect(sandbox.ui).toContainText('top');
+      await expect.poll(() => sandbox.errors()).toHaveLength(1);
+      expect((await sandbox.errors())[0]?.message).toContain('too much');
+      const elements = await sandbox.ui.locator('*').count();
+      expect(elements).toBeGreaterThan(100);
+      expect(elements).toBeLessThan(40_000);
+    });
+  }
+
   test('with many components', async ({ sandbox }) => {
     await sandbox.show(app(many(1100, '<Tag key={i} text="x" />')));
     await expect(sandbox.ui).toHaveText('failed');
