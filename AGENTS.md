@@ -6,7 +6,7 @@ This file provides guidance to AI agents when working with code in this reposito
 
 `@kennylbj/intelligent-ui` lets a language model answer with an interactive UI. The model writes JSX in a `ui` code block. The package runs that code in a sandbox (QuickJS in a Web Worker) and draws the result with a fixed set of React components, in a chat page or any other host.
 
-The package is private for now and may be open-sourced later. Write everything as if it were already public.
+The repository and the npm package are public, under the MIT License.
 
 ## Commands
 
@@ -25,6 +25,7 @@ pnpm test:consumers     # Pack the package and install it into small projects
 pnpm eval:run <name>    # Ask a model all requests in eval/requests (see eval/run.mjs)
 pnpm eval:check <name>  # Draw the replies, use them and compare with what is expected
 pnpm playground         # A local page for trying replies
+pnpm screenshots        # The pictures of the README, from recorded replies
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
 #                    pnpm playwright test usage -g "typing"
 # Record the text of a new reply: RECORD_TEXTS=1 pnpm playwright test replies
@@ -37,14 +38,14 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 
 ## Architecture
 
-| Folder        | Entry                    | Holds                                                               | Needs                  |
-| ------------- | ------------------------ | ------------------------------------------------------------------- | ---------------------- |
-| `src/core`    | `.`                      | Component descriptions, guide builder, protocol, auto-close, limits | Nothing: no React, DOM |
-| `src/kit`     | `/kit`                   | `defineSpec`, `defineKit`, `useDraft`                               | React                  |
-| `src/react`   | `/react`                 | `<IntelligentUI>`, the sessions and the Worker pool                 | React                  |
-| `src/antd`    | `/antd`                  | The Ant Design components and `antdKit`                             | React, antd, echarts   |
-| `src/guide`   | `/guide`, `/guide.zh.md` | The model guide as text                                             | Nothing                |
-| `src/sandbox` | `/worker.js`             | The Worker: compiler, QuickJS, output checks                        | Nothing: all bundled   |
+| Folder        | Entry                 | Holds                                                               | Needs                  |
+| ------------- | --------------------- | ------------------------------------------------------------------- | ---------------------- |
+| `src/core`    | `.`                   | Component descriptions, guide builder, protocol, auto-close, limits | Nothing: no React, DOM |
+| `src/kit`     | `/kit`                | `defineSpec`, `defineKit`, `useDraft`                               | React                  |
+| `src/react`   | `/react`              | `<IntelligentUI>`, the sessions and the Worker pool                 | React                  |
+| `src/antd`    | `/antd`               | The Ant Design components and `antdKit`                             | React, antd, echarts   |
+| `src/guide`   | `/guide`, `/guide.md` | The model guide as text                                             | Nothing                |
+| `src/sandbox` | `/worker.js`          | The Worker: compiler, QuickJS, output checks                        | Nothing: all bundled   |
 
 ### How a UI is drawn
 
@@ -97,18 +98,23 @@ Rules for the entry points. Each one has broken a real project before:
 - `dist/worker.js` holds QuickJS as base64. The bundler of a project minifies the file again, and one broke it when it was a string of binary data.
 - `dist/worker.js` sits two folders above the file that starts it, both in `esm/react/` and in `esm/chunks/`. Bundlers follow `new URL('../../worker.js', import.meta.url)`.
 - `/antd` and `/kit` never import `/react` or the Worker. Some hosts use the components as ordinary code and can't build a Worker.
-- `"private": true` stays until the package is published on purpose.
 
-Until then, projects keep the package as a file. `node scripts/vendor.mjs --tarball <folder> --guide <file>` packs it and puts the tarball and the guide of the same build into them. Raise the version whenever a project gets a new tarball: pnpm doesn't notice that a file with the same name has changed, and goes on with the old one. The script refuses to replace a tarball of the same version with another one.
+## Releases
+
+1. Raise the version in `package.json`, and describe it in `CHANGELOG.md`.
+2. Commit, and push the tag `v<version>`. `.github/workflows/release.yml` runs all checks and publishes to npm.
+
+A version with a hyphen, such as `0.3.0-rc.1`, goes to the npm tag `next`. A version can't be published twice, and hardly ever be taken back.
 
 ## Key Conventions
 
 - **Components and props are add-only.** Saved chats contain UI code. A component, a prop or a word that a prop may hold can be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all, and `test/browser/props.test.ts` checks that each one makes a difference on screen.
 - **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
-- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results. `test/data/guide.zh.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
+- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
+- **Language**: the guide is in English, and tells the model to use the user's language. Don't name one language alone in it: with only Chinese mentioned, some English requests got Chinese labels. A word that a component adds itself goes into `src/antd/locale/words.ts`, in every language, and reaches the component through `useReader`.
 - **The checker** `eval/judge.mjs` has its own tests, with right and wrong replies in `test/data/samples.mjs`. When it judges a reply wrongly, add the reply there.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
-- **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests.
+- **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests. Sample data is generic, such as Department A.
 - **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.
 - **Commit messages** follow conventional commits (`commitlint` with `@commitlint/config-conventional`). Do not add a `Co-Authored-By` trailer. Write the entire message (subject, body and any trailers) in English, with no Chinese characters: when a commit touches Chinese text, describe it in English instead of quoting it.
 - **TypeScript strict mode** is enabled. Relative imports end in `.js`.

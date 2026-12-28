@@ -1,13 +1,28 @@
 {
   "name": "@kennylbj/intelligent-ui",
-  "version": "0.1.1",
-  "private": true,
+  "version": "0.2.0-rc.1",
   "description": "Interactive UI in chat replies: JSX written by a model, run in a sandbox, drawn with your own components.",
-  "license": "UNLICENSED",
+  "keywords": [
+    "ai",
+    "ant-design",
+    "chat",
+    "generative-ui",
+    "jsx",
+    "llm",
+    "quickjs",
+    "react",
+    "sandbox"
+  ],
+  "homepage": "https://github.com/kennylbj/intelligent-ui#readme",
+  "bugs": "https://github.com/kennylbj/intelligent-ui/issues",
+  "license": "MIT",
   "author": "kennylbj",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kennylbj/intelligent-ui.git"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "type": "module",
   "sideEffects": [
@@ -104,6 +119,7 @@
     "eval:run": "node eval/run.mjs",
     "eval:check": "node eval/check.mjs",
     "playground": "pnpm build && node playground/serve.mjs",
+    "screenshots": "pnpm build && node scripts/screenshots.mjs",
     "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build && pnpm test:browser",
     "prepare": "husky",
     "prepack": "pnpm build"

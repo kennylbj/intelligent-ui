@@ -4,6 +4,32 @@ Let a language model answer with an interactive UI: a calculator, a table with f
 
 The model writes a small React component in a `ui` code block. This package runs it in a sandbox and draws it with components that you choose. The code never touches your page: it runs in QuickJS inside a Web Worker, and only plain data comes back.
 
+Inspired by [How we built Intelligent UI](https://openai.com/index/how-we-built-intelligent-ui/) by OpenAI. This is an independent project, not affiliated with or endorsed by OpenAI.
+
+## Examples
+
+DeepSeek V4.1 Flash wrote these UIs, with the guide of this package as its only instructions.
+
+| Calculate                                                                                                                                                                                                                                       | Compare                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/calculator.png" width="400" alt="A question for a mortgage calculator, answered with fields for the loan, the rate and the term, and the monthly payment"> | <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/comparison.png" width="400" alt="Figures of three departments, answered with a table and a bar chart of the profit"> |
+
+| Filter                                                                                                                                                                                                     | Fill in a form                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/filter.png" width="400" alt="A list of contracts, answered with a table that a drop-down list filters by department"> | <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/form.png" width="400" alt="A leave request form with a button that puts the next message into the message box"> |
+
+| Try out values, here in dark mode                                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/sliders-dark.png" width="400" alt="A budget split with three sliders, and the amount that is left"> |
+
+## Install
+
+```sh
+npm install @kennylbj/intelligent-ui react antd echarts
+```
+
+React, Ant Design and ECharts are only needed for the entry points that use them, listed below.
+
 ## Usage
 
 ```tsx
@@ -20,7 +46,7 @@ import { IntelligentUI } from '@kennylbj/intelligent-ui/react';
 />;
 ```
 
-Put the text of `@kennylbj/intelligent-ui/guide` into the system prompt. It teaches the model the format and the components. It is in Chinese, the language it was tested in.
+Put the text of `@kennylbj/intelligent-ui/guide` into the system prompt. It teaches the model the format and the components. The guide is in English, and the UIs are in the language of the user's message; this was tested with requests in English and Chinese. The few words that the components add themselves, such as Yes and No, follow the `locale` of Ant Design's `ConfigProvider`: Chinese, or English for any other language.
 
 While `source` only gets longer, the UI keeps what the user has typed and chosen. Any other source starts a new UI.
 
@@ -30,14 +56,14 @@ A reply that was stopped halfway has no finished program. Pass `autoclose(code) 
 
 ## Entry points
 
-| Import                                            | Holds                                              | Needs                   |
-| ------------------------------------------------- | -------------------------------------------------- | ----------------------- |
-| `@kennylbj/intelligent-ui`                        | Component descriptions, guide builder, `autoclose` | –                       |
-| `@kennylbj/intelligent-ui/react`                  | `<IntelligentUI>`                                  | React 19                |
-| `@kennylbj/intelligent-ui/antd`                   | 18 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
-| `@kennylbj/intelligent-ui/guide`, `…/guide.zh.md` | The guide for the model                            | –                       |
-| `@kennylbj/intelligent-ui/kit`                    | Helpers for making your own component set          | React 19                |
-| `@kennylbj/intelligent-ui/worker.js`              | The sandbox                                        | –                       |
+| Import                                         | Holds                                              | Needs                   |
+| ---------------------------------------------- | -------------------------------------------------- | ----------------------- |
+| `@kennylbj/intelligent-ui`                     | Component descriptions, guide builder, `autoclose` | –                       |
+| `@kennylbj/intelligent-ui/react`               | `<IntelligentUI>`                                  | React 19                |
+| `@kennylbj/intelligent-ui/antd`                | 18 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
+| `@kennylbj/intelligent-ui/guide`, `…/guide.md` | The guide for the model                            | –                       |
+| `@kennylbj/intelligent-ui/kit`                 | Helpers for making your own component set          | React 19                |
+| `@kennylbj/intelligent-ui/worker.js`           | The sandbox                                        | –                       |
 
 ## The Worker
 
@@ -131,7 +157,7 @@ ask('…') in a click puts a text into the user's message box.`,
 });
 ```
 
-This is only the bare minimum. `src/antd/locale/zh/guide.md` in the repository is a template that was tested with a real model.
+This is only the bare minimum. `src/guide/template.md` in the repository is a template that was tested with a real model.
 
 A component gets data in its props, and elements in `children` and `object[]` props only: elsewhere an element becomes its text. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
 
@@ -139,7 +165,7 @@ Use `useDraft` in every field the user types in. The sandbox answers a few milli
 
 ## Testing a model
 
-Models differ in how well they write UIs. In a copy of the repository, this asks one 48 requests in Chinese, 40 for a UI and 8 for plain text:
+Models differ in how well they write UIs. In a copy of the repository, this asks one 64 requests, 48 in Chinese and 16 in English. 52 are for a UI and 12 for plain text:
 
 ```sh
 pnpm build
@@ -151,8 +177,14 @@ The first run saves the replies in `eval/results/my-model-1/`. The check draws t
 
 `EVAL_PROMPT=file` sends your own system prompt, with `{{guide}}` where the guide belongs. The other settings are at the top of `eval/run.mjs`.
 
-If only another computer can reach the model, copy `eval/` and `dist/guide.zh.md` there, in the same folders. `node eval/run.mjs my-model-1` needs nothing but Node 22. Then bring back `eval/results/my-model-1/` for the check.
+If only another computer can reach the model, copy `eval/` and `dist/guide.md` there, in the same folders. `node eval/run.mjs my-model-1` needs nothing but Node 22. Then bring back `eval/results/my-model-1/` for the check.
 
 ## Development
 
-See `AGENTS.md` in the repository.
+See `AGENTS.md` in the repository. Issues and pull requests are welcome.
+
+There is no promise of support, also not for security problems. `AGENTS.md` describes how the sandbox works and what it doesn't stop: read it before you rely on it.
+
+## License
+
+[MIT](https://github.com/kennylbj/intelligent-ui/blob/main/LICENSE). The Worker contains [QuickJS](https://bellard.org/quickjs/), through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten), and [Sucrase](https://github.com/alangpierce/sucrase), all under the MIT License. Their notices are at the top of `dist/worker.js`.
