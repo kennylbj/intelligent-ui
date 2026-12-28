@@ -11,12 +11,14 @@ import {
 } from 'react';
 import { autoclose } from '../core/autoclose.js';
 import { LIMITS } from '../core/limits.js';
-import type { Failure, Node } from '../core/protocol.js';
+import { type Failure, FRAME, type Node } from '../core/protocol.js';
 import { visibleText } from '../core/text.js';
 import type { Kit } from '../kit/defineKit.js';
+import { startFrames } from '../kit/frames.js';
 import { Boundary, drawTree, isBlank, type Target } from './draw.js';
 import { pace } from './pace.js';
 import { Session } from './session.js';
+import { share } from './share.js';
 
 export interface IntelligentUIProps {
   /** The code inside the `ui` block. */
@@ -86,6 +88,27 @@ const useNear = (
   return near;
 };
 
+/** Whether any part of the element is on the screen, while `active`. */
+const useOnScreen = (
+  ref: RefObject<HTMLElement | null>,
+  active: boolean,
+): boolean => {
+  const [isOnScreen, setIsOnScreen] = useState(false);
+  useEffect(() => {
+    if (!active || !ref.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsOnScreen(true);
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      setIsOnScreen(entries.at(-1)?.isIntersecting ?? false);
+    });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref, active]);
+  return isOnScreen;
+};
+
 interface Broken {
   failure: Failure;
   /** The source that can't be drawn; null for any. */
@@ -133,6 +156,8 @@ const isLonger = (source: string, last: string): boolean => {
   return source.startsWith(last.slice(0, end));
 };
 
+let lastScope = 0;
+
 // The same elements for the same drawing: a component that crashed is only
 // tried again when there is something new to draw.
 const Drawing = memo(({ tree, target }: { tree: Node; target: Target }) =>
@@ -152,10 +177,17 @@ export const IntelligentUI = ({
   const box = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [tree, setTree] = useState<Node | null>(null);
+  /** The program wants to be called before the next frame. */
+  const [wantsFrame, setWantsFrame] = useState(false);
+  /** The last frame failed. Something else has to happen first. */
+  const [isStuck, setIsStuck] = useState(false);
+  const [scope] = useState(() => `ui${++lastScope}-`);
   const [broken, setBroken] = useState<Broken | null>(null);
   const [crashes] = useState(() => new Crashes());
   /** Cancels a drawing that waits for its turn. */
   const pending = useRef(() => {});
+  /** The last drawing. The next one shares with it what is the same. */
+  const drawn = useRef<Node | null>(null);
 
   const now = { onAsk, onError, createWorker, streaming, session };
   const latest = useRef(now);
@@ -170,11 +202,14 @@ export const IntelligentUI = ({
     const next = new Session({
       names: Object.keys(kit.spec),
       createWorker: () => latest.current.createWorker(),
-      onDrawing: (drawing, isNewSource) => {
+      onDrawing: (drawing, isNewSource, frame) => {
         pending.current();
         const draw = () => {
           crashes.clear(isNewSource || crashes.isDrawn);
-          setTree(drawing);
+          drawn.current = share(drawn.current, drawing);
+          setTree(drawn.current);
+          setWantsFrame(frame);
+          setIsStuck(false);
           if (isNewSource) setBroken(null);
         };
         // Whoever clicked something is waiting for the answer.
@@ -223,6 +258,7 @@ export const IntelligentUI = ({
       if (fresh) {
         pending.current();
         setTree(null);
+        setWantsFrame(false);
         setBroken(null);
       }
       session.load(code, { fresh, final: !streaming });
@@ -251,18 +287,35 @@ export const IntelligentUI = ({
   const target = useMemo<Target>(
     () => ({
       kit,
+      scope,
       call: (handler, args, click) =>
         session?.call(handler, args, click) ?? Promise.resolve(),
       onCrash: (component, error) => {
         crashes.add(component, error);
+        // A new drawing is a new chance, also when it is the same.
+        drawn.current = null;
         if (!latest.current.streaming) crashes.report(latest.current.onError);
       },
     }),
-    [kit, session, crashes],
+    [kit, scope, session, crashes],
   );
   useEffect(() => {
     if (!streaming) crashes.report(latest.current.onError);
   }, [streaming, crashes]);
+
+  const isOnScreen = useOnScreen(box, wantsFrame);
+  const isMoving = wantsFrame && isOnScreen && !isStuck && !streaming;
+  useEffect(() => {
+    if (!session || !isMoving) return;
+    session.moving = true;
+    const stop = startFrames(async (dt) => {
+      setIsStuck(await session.call(FRAME, [dt], false));
+    });
+    return () => {
+      stop();
+      session.moving = false;
+    };
+  }, [session, isMoving]);
 
   const isReady = tree !== null && !(streaming && isBlank(tree));
   // `Drawing` and `Boundary` keep whatever goes wrong inside this box.

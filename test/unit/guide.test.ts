@@ -10,6 +10,7 @@ const spec = defineSpec({
     accepts: { min: 'number?' },
   },
   Button: { about: 'A button', props: { onClick: 'action' } },
+  Drag: { about: 'Moves', props: { onMove: 'move' } },
 });
 
 const template = {
@@ -25,6 +26,7 @@ test('the guide lists every component with its props', () => {
       '- <Box> A box. row?: boolean; has children',
       "- <Slider> A slider. label: string; value: number; tone?: 'a'|'b'; onChange: (value) => void",
       '- <Button> A button. onClick: () => void',
+      '- <Drag> Moves. onMove: ({ x, y }) => void',
       'End',
     ].join('\n'),
   );
@@ -61,6 +63,10 @@ test('the renderer knows which props to pass on and which are clicks', () => {
   });
   expect(Object.fromEntries(propKinds(spec.Button))).toEqual({
     onClick: 'action',
+  });
+  // Not a click, so it can't ask for anything.
+  expect(Object.fromEntries(propKinds(spec.Drag))).toEqual({
+    onMove: 'change',
   });
   expect(propKinds(spec.Box).has('children')).toBe(false);
 });

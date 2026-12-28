@@ -25,6 +25,13 @@ const CODES = new Set([
   'sandbox',
 ]);
 
+/** An outline is one long word, and cutting it like one would break it. */
+const OUTLINES = new Map([
+  ['path', 'd'],
+  ['polyline', 'points'],
+  ['polygon', 'points'],
+]);
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -61,11 +68,14 @@ const readTree = (tree: unknown): Node => {
     const element: Element = { t: type, k: key };
     if (props !== undefined) {
       if (!isObject(props)) bad('props');
-      element.p = readObject(props, (value) =>
-        isObject(value) && '$fn' in value
-          ? readHandler(value)
-          : readValue(value, 0, level),
-      );
+      const outline = OUTLINES.get(type);
+      element.p = readObject(props, (value, name) => {
+        if (isObject(value) && '$fn' in value) return readHandler(value);
+        if (name === outline && typeof value === 'string') {
+          return value.slice(0, LIMITS.outline);
+        }
+        return readValue(value, 0, level);
+      });
     }
     if (children !== undefined) {
       if (!Array.isArray(children)) bad('children');
@@ -81,10 +91,10 @@ const readTree = (tree: unknown): Node => {
 
   const readObject = (
     object: Record<string, unknown>,
-    read: (value: unknown) => Value,
+    read: (value: unknown, key: string) => Value,
   ): { [key: string]: Value } =>
     Object.fromEntries(
-      Object.entries(object).map(([key, value]) => [key, read(value)]),
+      Object.entries(object).map(([key, value]) => [key, read(value, key)]),
     );
 
   const readValue = (value: unknown, depth: number, level: number): Value => {
@@ -129,7 +139,7 @@ const failed = (message: string): Result => ({
 
 const readDrawing = (drawing: unknown): Drawing => {
   if (!isObject(drawing)) bad('drawing');
-  const { tree, state, lossy, asks } = drawing;
+  const { tree, state, lossy, asks, frame } = drawing;
   if (state !== null && typeof state !== 'string') bad('state');
   if (!Array.isArray(asks)) bad('text');
   const isSaved = state !== null && state.length <= LIMITS.state;
@@ -142,6 +152,7 @@ const readDrawing = (drawing: unknown): Drawing => {
       .slice(-1)
       .map((ask: string) => visibleText(ask, LIMITS.ask))
       .filter((ask) => ask !== ''),
+    frame: frame === true,
   };
 };
 

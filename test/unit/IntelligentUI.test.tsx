@@ -59,6 +59,9 @@ class InPage {
   }
 }
 
+/** Every text that a component was asked to draw. */
+let drawn: string[] = [];
+
 const kit = defineKit(
   defineSpec({
     Stack: { about: '', props: { children: 'children' } },
@@ -71,7 +74,10 @@ const kit = defineKit(
   }),
   {
     Stack: ({ children }) => <div>{children}</div>,
-    Text: ({ content }) => <span>{content}</span>,
+    Text: ({ content }) => {
+      drawn.push(content);
+      return <span>{content}</span>;
+    },
     Button: ({ label, onClick }) => (
       <button type="button" onClick={onClick}>
         {label}
@@ -103,6 +109,7 @@ let props: Omit<IntelligentUIProps, 'source'>;
 
 beforeEach(() => {
   InPage.all = [];
+  drawn = [];
   errors = [];
   asks = [];
   props = {
@@ -395,6 +402,93 @@ describe('a component that crashes', () => {
     await view.shows('wholefunction');
     expect(errors).toEqual([]);
   });
+});
+
+describe('a moving picture', () => {
+  const moving = (each = 'setN((n) => n + 1)') =>
+    app(
+      `<svg viewBox="0 0 9 9"><circle id="c" cx={n} fill="url(#c)" /></svg><Text content="still" />
+       <Button label="toggle" onClick={() => setRunning(!running)} />`,
+      `const [n, setN] = useState(0); const [running, setRunning] = useState(false);
+       useFrame((dt) => { ${each}; }, running)`,
+    );
+  const place = () =>
+    Number(document.querySelector('circle')?.getAttribute('cx'));
+  const toggle = async () => fireEvent.click(await screen.findByText('toggle'));
+
+  test('moves while the program wants it to, and draws nothing else', async () => {
+    show(moving());
+    await toggle();
+    await waitFor(() => expect(place()).toBeGreaterThan(5));
+    await toggle();
+    await quiet();
+    const last = place();
+    await quiet();
+    expect(place()).toBe(last);
+    expect(drawn).toEqual(['still']);
+    expect(errors).toEqual([]);
+    const calls = InPage.all[0]?.got.filter(
+      (message) => message.type === 'call' && message.handler === 'frame',
+    );
+    expect(calls?.length).toBeGreaterThan(5);
+  });
+
+  test('waits for the end of the reply', async () => {
+    const source = moving().replace('useState(false)', 'useState(true)');
+    const view = show(source, true);
+    await view.shows('stilltoggle');
+    await quiet();
+    expect(place()).toBe(0);
+    view.update(source);
+    await waitFor(() => expect(place()).toBeGreaterThan(5));
+  });
+
+  test('stops at an error, until the user does something', async () => {
+    show(moving('setN((n) => n + 1); if (n % 3 === 2) null.x'));
+    await toggle();
+    await waitFor(() => expect(place()).toBe(3));
+    await quiet();
+    expect(place()).toBe(3);
+    expect(errors).toHaveLength(1);
+    await toggle();
+    await toggle();
+    await waitFor(() => expect(place()).toBe(6));
+    await quiet();
+    expect(errors).toHaveLength(2);
+  });
+
+  test('has ids that no other one on the page has', async () => {
+    const source = moving();
+    render(
+      <>
+        <IntelligentUI {...props} source={source} />
+        <IntelligentUI {...props} source={source} />
+      </>,
+    );
+    await waitFor(() =>
+      expect(document.querySelectorAll('circle')).toHaveLength(2),
+    );
+    const [a, b] = document.querySelectorAll('circle');
+    expect(a?.id).toMatch(/^ui\d+-c$/);
+    expect(a?.id).not.toBe(b?.id);
+    expect(a?.getAttribute('fill')).toBe(`url(#${a?.id})`);
+    expect(b?.getAttribute('fill')).toBe(`url(#${b?.id})`);
+  });
+});
+
+test('what is the same still counts when it is drawn again', async () => {
+  props.kit = { ...kit, sizes: { Text: ({ content }) => Number(content) } };
+  const view = show(
+    app(
+      `<Text content="6000" /><Text content="3000" />{n > 0 && <Text content={String(n * 2000)} />}
+       <Button label="add" onClick={() => setN(n + 1)} />`,
+      'const [n, setN] = useState(0)',
+    ),
+  );
+  await view.shows('60003000add');
+  fireEvent.click(screen.getByText('add'));
+  await view.shows('60003000');
+  await reports('render <Text> There is too much to draw');
 });
 
 test('what is too much is left out from the end', async () => {

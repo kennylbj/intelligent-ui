@@ -1,7 +1,7 @@
 // Takes the screenshots of the README, of UIs that a model wrote. Run
 // `pnpm build` first.
 //
-//   node scripts/screenshots.mjs
+//   node scripts/screenshots.mjs [name ...]
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
@@ -12,6 +12,14 @@ const root = path.resolve(import.meta.dirname, '..');
 
 /** Names of the pictures, with a recorded reply and what the user does. */
 const SHOTS = [
+  {
+    name: 'rocket',
+    reply: 'en17-1',
+    use: async (page) => {
+      await page.getByRole('button', { name: 'Ignite' }).click();
+      await page.waitForTimeout(6000);
+    },
+  },
   { name: 'calculator', reply: 'en1-2' },
   { name: 'comparison', reply: 'en4-2' },
   {
@@ -30,12 +38,17 @@ const SHOTS = [
   { name: 'sliders-dark', reply: 'en9-1', dark: true },
 ];
 
+const names = process.argv.slice(2);
+const wanted = SHOTS.filter(
+  ({ name }) => names.length === 0 || names.includes(name),
+);
+
 const { server, url } = await serve({
   '/': { entry: `${root}/playground/shot.tsx`, style: 'width:680px' },
 });
 const browser = await chromium.launch();
 await Promise.all(
-  SHOTS.map(async ({ name, reply, use, dark = false }) => {
+  wanted.map(async ({ name, reply, use, dark = false }) => {
     const page = await browser.newPage({
       viewport: { width: 720, height: 1000 },
       deviceScaleFactor: 2,

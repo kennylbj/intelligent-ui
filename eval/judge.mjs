@@ -1,6 +1,7 @@
 // Decides whether a reply is right: draws it, uses it, and compares what it
 // shows with what the request expects. The page is eval/page.tsx.
 import { CJK } from '../scripts/cjk.mjs';
+import { START } from './requests/start.mjs';
 
 /** The code inside each `ui` block. */
 const codesOf = (reply) =>
@@ -97,15 +98,20 @@ const compare = (see, screen, before) => {
     }
   }
   if (screen.tabs < (see.tabs ?? 0)) faults.push(`${screen.tabs} tabs`);
+  if (see.picture && !screen.picture) faults.push('no picture');
   return faults;
 };
 
 /** Mistakes that are wrong in any UI. */
-const blemishes = ({ all, errors, charts }) => [
-  ...errors.map((error) => `error ${error}`),
+const blemishes = ({ all, errors, charts, picture }) => [
+  // An error in a frame comes again with every start.
+  ...new Set(errors.map((error) => `error ${error}`)),
   ...(/\b(NaN|undefined|Infinity)\b|\[object/.exec(all) ?? [])
     .slice(0, 1)
     .map((word) => `shows ${word}`),
+  ...(/="[^"]*(NaN|undefined|Infinity)/.exec(picture) ?? [])
+    .slice(1)
+    .map((word) => `draws ${word}`),
   ...(/\d\.\d{6,}/.exec(all) ?? []).map((word) => `not rounded: ${word}`),
   // The names of several series are on screen, and readers aren't programmers.
   ...charts
@@ -126,7 +132,56 @@ const foreign = (request, pieces) => {
   return piece === undefined ? [] : [`another language: ${piece.slice(0, 80)}`];
 };
 
+/** Drags the first thing that can be dragged. Returns what went wrong. */
+const drag = async (page) => {
+  const handle = page.locator('svg [style*="grab"]').first();
+  if ((await handle.count()) === 0) return 'nothing to drag';
+  await handle.scrollIntoViewIfNeeded();
+  const box = await handle.boundingBox();
+  if (!box) return 'nothing to drag';
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const by of [15, 30, 45]) {
+    await page.mouse.move(x - by, y - by / 2, { steps: 3 });
+  }
+  await page.mouse.up();
+  return null;
+};
+
+/** Uses a picture. Returns what it didn't do. */
+const tryPicture = async (page, step) => {
+  const read = () => page.evaluate(() => window.page.read().picture);
+  const changes = async (from) => {
+    for (let i = 0; i < 10; i++) {
+      await page.waitForTimeout(100);
+      if ((await read()) !== from) return true;
+    }
+    return false;
+  };
+  const before = await read();
+  if (step.drag) {
+    const fault = await drag(page);
+    if (fault) return [fault];
+    return (await changes(before)) ? [] : ['dragging changes nothing'];
+  }
+  if (await changes(before)) return [];
+  const fault = await page.evaluate(
+    (label) => window.page.click(label),
+    START.source,
+  );
+  if (fault) return [fault];
+  // The click itself may change something, once.
+  const after = await read();
+  return (await changes(after)) ? [] : ['the picture does not move'];
+};
+
 const use = async (page, step, before) => {
+  if (step.moves || step.drag) {
+    const faults = await tryPicture(page, step);
+    return { faults, screen: await page.evaluate(() => window.page.read()) };
+  }
   const actions = [
     ...(step.set ?? []).map(([label, value]) => ['set', label.source, value]),
     ...(step.setAny ? [['setAny', step.setAny]] : []),
@@ -191,7 +246,7 @@ export const judge = async (page, request, reply, shot) => {
     );
   if (shot) await page.screenshot({ path: shot, fullPage: true });
   let screen = await page.evaluate(() => window.page.read());
-  if (!screen.all.trim() && screen.charts.length === 0) {
+  if (!`${screen.all}${screen.picture}`.trim() && screen.charts.length === 0) {
     return ['nothing drawn', ...blemishes(screen)];
   }
   const faults = compare(request.see ?? {}, screen);

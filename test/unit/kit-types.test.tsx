@@ -66,6 +66,9 @@ test('every kind of prop has its type', () => {
     { title: string; description?: string }[]
   >();
   expectTypeOf<Of<'action?'>['a']>().toEqualTypeOf<(() => void) | undefined>();
+  expectTypeOf<Of<'move'>['a']>().toEqualTypeOf<
+    (position: { x: number; y: number }) => void
+  >();
   expectTypeOf<Of<'bind:"a"|"b"'>['onChange']>().toEqualTypeOf<
     (value: 'a' | 'b') => void
   >();

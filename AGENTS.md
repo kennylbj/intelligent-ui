@@ -41,7 +41,7 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 | Folder        | Entry                 | Holds                                                               | Needs                  |
 | ------------- | --------------------- | ------------------------------------------------------------------- | ---------------------- |
 | `src/core`    | `.`                   | Component descriptions, guide builder, protocol, auto-close, limits | Nothing: no React, DOM |
-| `src/kit`     | `/kit`                | `defineSpec`, `defineKit`, `useDraft`                               | React                  |
+| `src/kit`     | `/kit`                | `defineSpec`, `defineKit`, `useDraft`, `useFrame`                   | React                  |
 | `src/react`   | `/react`              | `<IntelligentUI>`, the sessions and the Worker pool                 | React                  |
 | `src/antd`    | `/antd`               | The Ant Design components and `antdKit`                             | React, antd, echarts   |
 | `src/guide`   | `/guide`, `/guide.md` | The model guide as text                                             | Nothing                |
@@ -55,6 +55,15 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 4. The result is a drawing: a plain tree, the saved state, and the texts passed to `ask`. `check.ts` rebuilds all of it from known shapes.
 5. `drawNode` turns the tree into real React elements, with the components and props listed in the kit only.
 6. A handler is a path such as `0.2.1@onClick`. Using it sends a call to the Worker, which answers with the next drawing.
+
+### Pictures
+
+- SVG tags are drawn as they are, by `src/react/svg.ts`. Only there, and only inside an `<svg>`: outside of one, an unknown tag still becomes its content, as in saved chats.
+- A drawing says whether the program wants a `frame`. The page then calls the handler `frame` before each frame of its own, and waits for the answer before the next one. There are no timers in the sandbox.
+- A picture moves only while it is on the screen. Then its session isn't idle, or another UI would take its Worker between two frames; off the screen it gives the Worker away like any other.
+- An error in a frame stops the picture until another drawing comes, so that it isn't reported sixty times a second.
+- Every answer is a whole new drawing. `share` puts the old objects back wherever nothing differs, and `drawNode` and React skip those. A component that has crashed ends this once: a new drawing is a new chance.
+- `useFrame` and `Drag` exist as ordinary React code too. A UI that is moved into an app must behave the same, so don't add anything to pictures that only the sandbox can do. That is why dragging is a component: `onDrag` on a tag is the browser's own event.
 
 ### State
 
@@ -74,6 +83,7 @@ QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the
 - `ask` reaches the host only in answer to a click, one text per click, without invisible characters. The host decides what to do with it and must not send it unseen.
 - Elements are drawn as children and in `object[]` props (the cells of a table) only. Anywhere else an element becomes its text, made of the `string` props of its components: Ant Design draws some labels several times, and measures them again and again.
 - Functions reach a component only as `action` or `change` props, never inside data. One click runs one action. React waits for anything with a `then`, and `JSON.stringify` calls a `toJSON`.
+- The browser reads the attributes of SVG as CSS, where `url()` loads a file, however it is spelled. So a value with brackets or backslashes is dropped, unless it has one of the few forms in `src/react/svg.ts`. Ids get a prefix, so that a UI can only refer to its own.
 - Components never put text into HTML, URLs or styles. They read their props through `src/antd/read.ts`, which expects anything and cuts what is too long.
 - The page's thread has no time limit, so whatever runs there on the program's text or data must be linear and bounded: `autoclose`, `drawNode`, the components. A component that draws much from little data has a size in `src/antd/sizes.ts`. Text counts as well, by its length, because the page needs far longer for some scripts than for others. The Worker cuts each text, so a component that joins several, or shows data as text, cuts the result again (`toText`, `toLabel`, `toCell`). A component must draw an element it gets only once: twice doubles with every level.
 - A component that measures its box must not change the size of that box. A chart that widens its own table cell is measured again, and the two never come to rest. With less room it must not become lower either: that can take away the scroll bar of the page, and give the room back.
@@ -89,6 +99,7 @@ Accepted, because they are rare and the finished reply is right or the error is 
 - A state with more than 50,000 values starts again in a longer version or after a suspension.
 - `React.Children`, `cloneElement` and other parts of React that small programs don't need are missing.
 - A drawing close to the limits takes the page about a second.
+- `style` on SVG tags is ignored, as on other tags. So are filters, masks, patterns and the animation tags of SVG.
 
 Rules for the entry points. Each one has broken a real project before:
 
@@ -110,7 +121,7 @@ A version with a hyphen, such as `0.3.0-rc.1`, goes to the npm tag `next`. A ver
 
 - **Components and props are add-only.** Saved chats contain UI code. A component, a prop or a word that a prop may hold can be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all, and `test/browser/props.test.ts` checks that each one makes a difference on screen.
 - **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
-- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with a real model; small edits can change the results. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
+- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with a real model; small edits can change the results. Look at the number of tokens as well: a model that plans a picture too carefully reaches the limit of a chat before it has written anything. Pass the limit of your platform as `max_tokens` in `EVAL_BODY`. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
 - **Language**: the guide is in English, and tells the model to use the user's language. Don't name one language alone in it: with only Chinese mentioned, some English requests got Chinese labels. A word that a component adds itself is declared in `src/antd/locale/words.ts`, written in `en.ts` and `zh/text.ts`, and reaches the component through `useReader`.
 - **The checker** `eval/judge.mjs` has its own tests, with right and wrong replies in `test/data/samples.mjs`. When it judges a reply wrongly, add the reply there.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.

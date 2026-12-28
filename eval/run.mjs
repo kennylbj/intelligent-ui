@@ -33,7 +33,8 @@ const printable = (text) =>
     .replace(/\p{C}+/gu, ' ');
 
 const TRIES = 3;
-const TIMEOUT = 180_000;
+/** A model can think about a moving picture for minutes. */
+const TIMEOUT = 600_000;
 
 const guide = readFileSync(
   path.resolve(import.meta.dirname, '../dist/guide.md'),

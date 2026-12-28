@@ -1,0 +1,25 @@
+Kármán line · 100 km
+0
+100
+200 km
+STAGE 1
+T+0 s · 0 m/s
+Orbit needs ~7.8 km/s sideways
+Throttle
+：100
+%
+Ignite
+Reset
+Altitude
+0.0
+km
+Speed
+0.00
+km/s
+Thrust / weight
+1.43
+×
+Propellant left
+100
+%
+Set thrust above roughly 70% and press Ignite. A rocket lifts off only when thrust exceeds its weight.

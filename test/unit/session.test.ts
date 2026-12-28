@@ -40,6 +40,7 @@ class FakeWorker {
       error?: Failure;
       state?: string | null;
       lossy?: boolean;
+      frame?: boolean;
     } = {},
   ) {
     const {
@@ -47,8 +48,9 @@ class FakeWorker {
       error,
       state = `state of ${tree}`,
       lossy = false,
+      frame = false,
     } = more;
-    const drawing = { tree, state, lossy, asks };
+    const drawing = { tree, state, lossy, asks, frame };
     this.onmessage?.({ data: { id: this.last.id, drawing, error } });
   }
   fail(error: Failure) {
@@ -199,6 +201,48 @@ describe('calls', () => {
     );
   });
 
+  test('of a dragged element are merged as well', () => {
+    const session = opened();
+    for (const x of [1, 2, 3]) void session.call('d', [{ x, y: 0 }], false);
+    // Any other object is a value of its own.
+    for (const x of [4, 5]) void session.call('d', [{ x }], false);
+    for (const tree of 'BCDE') worker().draw(tree);
+    const sent = worker().got.slice(1);
+    expect(sent.map((message) => 'args' in message && message.args)).toEqual([
+      [{ x: 1, y: 0 }],
+      [{ x: 3, y: 0 }],
+      [{ x: 4 }],
+      [{ x: 5 }],
+    ]);
+  });
+
+  test('say whether they failed', async () => {
+    const session = opened();
+    const good = session.call('a', [], true);
+    worker().draw('B');
+    expect(await good).toBe(false);
+    const bad = session.call('a', [], true);
+    worker().draw('C', { error: failure });
+    expect(await bad).toBe(true);
+    const endless = session.call('a', [], true);
+    vi.advanceTimersByTime(2000);
+    expect(await endless).toBe(true);
+    session.close();
+    expect(await session.call('a', [], true)).toBe(true);
+  });
+
+  test('pass on that the program wants a frame', () => {
+    const wanted: boolean[] = [];
+    const session = opened({
+      onDrawing: (_tree, _isNew, frame) => wanted.push(frame),
+    });
+    void session.call('a', [], true);
+    worker().draw('B', { frame: true });
+    void session.call('a', [], true);
+    worker().draw('C');
+    expect(wanted).toEqual([false, true, false]);
+  });
+
   test('of a switch are not merged: each one turns it over', () => {
     const session = opened();
     for (const on of [true, false, true]) void session.call('s', [on], false);
@@ -251,6 +295,20 @@ describe('calls', () => {
 });
 
 describe('suspending', () => {
+  test('waits until a moving picture is off the screen', () => {
+    const pool = new WorkerPool(1);
+    const first = opened({ pool });
+    first.moving = true;
+    const second = open({ pool });
+    second.load('other', { fresh: true });
+    void first.call('frame', [0.1], false);
+    worker().draw('B');
+    expect(FakeWorker.all).toHaveLength(1);
+    first.moving = false;
+    expect(FakeWorker.all).toHaveLength(2);
+    expect(FakeWorker.all[0]?.ended).toBe(true);
+  });
+
   test('gives the Worker to another one and comes back with the state', async () => {
     const pool = new WorkerPool(1);
     const first = opened({ pool });

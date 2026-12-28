@@ -1,0 +1,23 @@
+F
+F′
+Image
+Object
+Lens
+Focal length f
+：11
+cm
+Image
+Object distance u
+25.0
+cm
+Image distance v
+19.6
+cm
+Magnification
+-0.79
+×
+Image height
+4.7
+cm
+Real · inverted
+Drag the dashed circle at the tip of the blue arrow. Green, violet and teal are the three principal rays; dashed lines are virtual back-extensions.

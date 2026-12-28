@@ -50,6 +50,10 @@ const EXPRESSION_START =
 /** Enough to tell the longest of these words from the end of another one. */
 const WORD = 12;
 
+/** The start of a function that has no body yet. */
+const HEADER =
+  /^(?:export\s*$|export\s+d\w*\s*$|(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function|class)\b)/;
+
 const TAG = /<([A-Za-z][\w.]*)?(?=[\s/>{]|$)/y;
 
 const endOfRegExp = (source: string, start: number): number => {
@@ -97,6 +101,8 @@ export const autoclose = (source: string): string | null => {
   let drawable: { end: number; top: Frame } | null = null;
   /** The last characters of code, without spaces and comments. */
   let before = '';
+  /** Where the last statement outside of everything starts, if it goes on. */
+  let statement = -1;
   let i = 0;
 
   /** An element is complete, so there is something to draw. */
@@ -201,7 +207,8 @@ export const autoclose = (source: string): string | null => {
       continue;
     }
 
-    const expression = before === '' || EXPRESSION_START.test(before);
+    if (!top && statement < 0) statement = i;
+    const expression = () => before === '' || EXPRESSION_START.test(before);
     switch (char) {
       case '"':
       case "'": {
@@ -216,7 +223,7 @@ export const autoclose = (source: string): string | null => {
         i++;
         continue;
       case '/':
-        if (expression) {
+        if (expression()) {
           const end = endOfRegExp(source, i);
           if (end < 0) break scan;
           i = end;
@@ -225,7 +232,7 @@ export const autoclose = (source: string): string | null => {
         }
         break;
       case '<':
-        if (expression && openTag()) continue;
+        if (expression() && openTag()) continue;
         break;
       case '(':
       case '[':
@@ -238,6 +245,7 @@ export const autoclose = (source: string): string | null => {
         top = (top as Frame | null)?.outer ?? null;
         i++;
         before = char;
+        if (!top && char === '}') statement = -1;
         // `{expression}` between two tags is complete as well.
         if ((top as Frame | null)?.kind === 'element') markDrawable();
         continue;
@@ -257,6 +265,9 @@ export const autoclose = (source: string): string | null => {
           top = { ...top, ternaries: top.ternaries - 1 };
         }
         break;
+      case ';':
+        if (!top) statement = -1;
+        break;
     }
 
     // Words are kept whole, so that `return` can be told from `myreturn`.
@@ -272,7 +283,12 @@ export const autoclose = (source: string): string | null => {
     i++;
   }
 
-  if (complete && !top && i >= source.length) return source;
+  if (complete && !top && i >= source.length) {
+    // After a component that is finished, the next one has only begun.
+    return statement >= 0 && HEADER.test(source.slice(statement))
+      ? source.slice(0, statement)
+      : source;
+  }
   if (!drawable) return null;
   const cut = drawable as { end: number; top: Frame };
   return source.slice(0, cut.end) + closeAll(cut.top);

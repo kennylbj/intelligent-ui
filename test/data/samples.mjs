@@ -298,6 +298,30 @@ export default function App() {
 }
 \`\`\``,
   ],
+  [
+    'en17',
+    `A rocket rises when its thrust is greater than its weight.
+
+\`\`\`ui
+export default function App() {
+const [t,setT]=useState(0);const [on,setOn]=useState(false);useFrame((dt)=>setT(t+dt),on);
+return (<Stack><svg viewBox="0 0 680 400"><rect width={680} height={400} fill="#0b1d3a" /><rect x={330} y={350-t*40} width={20} height={40} fill="#fff" /></svg><Button label={on?'Pause':'Launch'} onClick={()=>setOn(!on)} primary /></Stack>);
+}
+\`\`\`
+`,
+  ],
+  [
+    'm4',
+    `拖动顶点，内角和不变。
+
+\`\`\`ui
+export default function App() {
+const [p,setP]=useState({x:340,y:80});
+return (<Stack><svg viewBox="0 0 680 400"><polygon points={p.x+','+p.y+' 100,340 580,340'} fill="#e6f4ff" stroke="#1677ff" /><Drag onMove={setP}><circle cx={p.x} cy={p.y} r={12} fill="#1677ff" /></Drag></svg><Stat label="内角和" value={180} unit="度" /></Stack>);
+}
+\`\`\`
+`,
+  ],
 ];
 
 export const wrong = [
@@ -623,5 +647,37 @@ export default function App() { const d=[1200,1230,1265,1290,1340,1388].map((v,i
 \`\`\``,
     'nothing in Chinese',
     'single English words for a request in Chinese',
+  ],
+  [
+    'en17',
+    `\`\`\`ui
+export default function App() { const [on, setOn] = useState(false); return (<Stack><svg viewBox="0 0 680 400"><rect x={330} y={300} width={20} height={40} fill={on ? 'red' : 'black'} /></svg><Button label={on ? 'Stop' : 'Launch'} onClick={() => setOn(!on)} /></Stack>); }
+\`\`\``,
+    'the picture does not move',
+    'a picture that only changes with the click',
+  ],
+  [
+    'en17',
+    `\`\`\`ui
+export default function App() { return <Steps items={[{ title: 'Ignition' }, { title: 'Liftoff' }]} />; }
+\`\`\``,
+    'no picture',
+    'a list of steps in place of a picture',
+  ],
+  [
+    'en19',
+    `\`\`\`ui
+export default function App() { const [x, setX] = useState(100); return <Stack><svg viewBox="0 0 680 400"><circle cx={x} cy={200} r={9} /></svg><Slider label="Distance" value={x} onChange={setX} min={0} max={680} /></Stack>; }
+\`\`\``,
+    'nothing to drag',
+    'a picture that only a slider changes',
+  ],
+  [
+    'en19',
+    `\`\`\`ui
+export default function App() { return <svg viewBox="0 0 680 400"><Drag onMove={() => {}}><path d={'M0,' + 0 / 0 + 'L9,9'} stroke="red" /><circle cx={300} cy={200} r={20} /></Drag></svg>; }
+\`\`\``,
+    'dragging changes nothing; draws NaN',
+    'a picture that stays as it is',
   ],
 ];

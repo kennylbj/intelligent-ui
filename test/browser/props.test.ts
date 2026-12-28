@@ -101,11 +101,13 @@ const EXAMPLES: Record<
     props: { label: '"one"', onClick: '{() => {}}' },
     other: { label: '"two"', primary: '{true}' },
   },
+  Drag: { props: { onMove: '{() => {}}' }, other: {} },
 };
 
 /** Props that can only be seen in use, and where that is tested. */
 const ELSEWHERE = new Set([
   'Button.onClick', // attacks.test.ts
+  'Drag.onMove', // pictures.test.ts
   'Slider.step', // usage.test.ts
   'TabItem.value', // usage.test.ts
 ]);
@@ -129,7 +131,12 @@ for (const [name, { props, accepts }] of Object.entries<ComponentSpec>(spec)) {
       TabItem: '<Text content="a" />',
       Stack: '<Text content="a" /><Text content="b" />',
       Section: '<Text content="a" />',
+      Drag: '<text>a</text>',
     }[name];
+    const around = {
+      TabItem: ['<Tabs>', '</Tabs>'],
+      Drag: ['<svg viewBox="0 0 9 9">', '</svg>'],
+    }[name] ?? ['', ''];
     expect('children' in all).toBe(children !== undefined);
 
     const draw = async (changed: Record<string, string | null>) => {
@@ -138,9 +145,7 @@ for (const [name, { props, accepts }] of Object.entries<ComponentSpec>(spec)) {
         .map(([prop, value]) => `${prop}=${value}`)
         .join(' ');
       const element = `<${name} ${attributes}>${children ?? ''}</${name}>`;
-      await sandbox.show(
-        `export default () => ${name === 'TabItem' ? `<Tabs>${element}</Tabs>` : element}`,
-      );
+      await sandbox.show(`export default () => ${around.join(element)}`);
       await expect(sandbox.ui.getByText('loading')).toHaveCount(0);
       const markup = await look(sandbox.page);
       if (children) expect(markup).toContain('>a<');

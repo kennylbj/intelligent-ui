@@ -7,3 +7,4 @@ export {
   type TypedKit,
 } from './defineKit.js';
 export { useDraft } from './useDraft.js';
+export { useFrame } from './useFrame.js';

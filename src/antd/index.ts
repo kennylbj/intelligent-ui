@@ -11,6 +11,7 @@ import {
   TextInput,
 } from './components/inputs.js';
 import { Section, Stack, TabItem, Tabs } from './components/layout.js';
+import { Drag } from './components/picture.js';
 import { sizes } from './sizes.js';
 import { spec } from './spec.js';
 
@@ -36,14 +37,18 @@ export const antdKit = /* @__PURE__ */ defineKit(
     Checkbox,
     TextInput,
     Button,
+    Drag,
   },
   sizes,
 );
 
+/** Not a component, but a UI needs it wherever it runs. */
+export { useFrame } from '../kit/useFrame.js';
 export {
   Button,
   Chart,
   Checkbox,
+  Drag,
   Note,
   NumberInput,
   Section,

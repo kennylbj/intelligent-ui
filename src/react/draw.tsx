@@ -16,19 +16,38 @@ import {
 } from '../core/spec.js';
 import { cutText, lettersIn } from '../core/text.js';
 import type { Kit } from '../kit/defineKit.js';
+import { isSvg, readAttributes, sizeOfSvg } from './svg.js';
 
 export interface Target {
   kit: Kit;
+  /** Comes before every id in an SVG, so that no other UI has the same one. */
+  scope: string;
   /** Runs a handler of the program; `click` when a user pressed something. */
-  call: (handler: string, args: Value[], click: boolean) => Promise<void>;
+  call: (handler: string, args: Value[], click: boolean) => Promise<unknown>;
   onCrash: (component: string, error: unknown) => void;
 }
 
 /** One pass over a drawing. */
 interface Pass extends Target {
+  target: Target;
   /** How much may still be drawn. */
   left: number;
+  /** Inside an `<svg>`, where other tags are allowed. */
+  isInSvg: boolean;
 }
+
+/**
+ * What became of an element. A drawing shares its unchanged elements with the
+ * one before (see `share`), and React skips what is the same object.
+ */
+interface Drawn {
+  target: Target;
+  /** The same tag can be a shape inside of a picture, and nothing outside. */
+  isInSvg: boolean;
+  size: number;
+  result: ReactNode;
+}
+const drawnOf = new WeakMap<Element, Drawn>();
 
 /** HTML tags for text. They are drawn without any attributes. */
 const TAGS = new Set(
@@ -239,6 +258,25 @@ const readProp = (
 const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   // What is left out is always the end.
   if (pass.left < 0) return null;
+  if (typeof node === 'string') return drawNew(node, key, pass);
+  const before = drawnOf.get(node);
+  const { left, target, isInSvg } = pass;
+  if (
+    before?.target === target &&
+    before.isInSvg === isInSvg &&
+    before.size <= left
+  ) {
+    pass.left -= before.size;
+    return before.result;
+  }
+  const result = drawNew(node, key, pass);
+  if (pass.left >= 0) {
+    drawnOf.set(node, { target, isInSvg, size: left - pass.left, result });
+  }
+  return result;
+};
+
+const drawNew = (node: Node, key: string, pass: Pass): ReactNode => {
   const take = (size: number, name: string) => {
     pass.left -= size;
     return pass.left < 0 ? (
@@ -257,6 +295,22 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
     if (EMPTY.has(type)) return createElement(type, { key });
     const style = type === 'pre' ? WRAPPED : undefined;
     return createElement(type, { key, style }, ...drawChildren());
+  }
+
+  if (isSvg(type, pass.isInSvg)) {
+    const end = take(sizeOfSvg(node), type);
+    if (end) return end;
+    const { isInSvg, scope } = pass;
+    const given = readAttributes(node, isInSvg, scope);
+    const click = readProp(props.onClick ?? null, 'action', 'onClick', pass);
+    if (click) {
+      given.onClick = () => void (click as () => unknown)();
+      given.cursor ??= 'pointer';
+    }
+    pass.isInSvg = true;
+    const children = drawChildren();
+    pass.isInSvg = isInSvg;
+    return createElement(type, { ...given, key }, ...children);
   }
 
   const { kit, onCrash } = pass;
@@ -299,7 +353,12 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
 
 /** Turns a drawing into React elements, from known components only. */
 export const drawTree = (tree: Node, target: Target): ReactNode =>
-  drawNode(tree, 'root', { ...target, left: LIMITS.size });
+  drawNode(tree, 'root', {
+    ...target,
+    target,
+    left: LIMITS.size,
+    isInSvg: false,
+  });
 
 /** Nothing to see yet, such as a layout whose content hasn't arrived. */
 export const isBlank = (node: Node): boolean =>

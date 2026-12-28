@@ -1,6 +1,6 @@
 # Intelligent UI
 
-Let a language model answer with an interactive UI: a calculator, a table with filters, a chart, a form.
+Let a language model answer with an interactive UI: a calculator, a table with filters, a chart, a form, or a moving picture that explains how something works.
 
 The model writes a small React component in a `ui` code block. This package runs it in a sandbox and draws it with components that you choose. The code never touches your page: it runs in QuickJS inside a Web Worker, and only plain data comes back.
 
@@ -9,6 +9,10 @@ Inspired by [How we built Intelligent UI](https://openai.com/index/how-we-built-
 ## Examples
 
 DeepSeek V4.1 Flash wrote these UIs, with the guide of this package as its only instructions.
+
+| Explain with a picture that moves                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://raw.githubusercontent.com/kennylbj/intelligent-ui/main/docs/images/rocket.png" width="560" alt="A question about rocket launches, answered with an animated launch, a slider for the throttle, and the altitude and speed of the rocket"> |
 
 | Calculate                                                                                                                                                                                                                                       | Compare                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,10 +64,45 @@ A reply that was stopped halfway has no finished program. Pass `autoclose(code) 
 | ---------------------------------------------- | -------------------------------------------------- | ----------------------- |
 | `@kennylbj/intelligent-ui`                     | Component descriptions, guide builder, `autoclose` | –                       |
 | `@kennylbj/intelligent-ui/react`               | `<IntelligentUI>`                                  | React 19                |
-| `@kennylbj/intelligent-ui/antd`                | 18 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
+| `@kennylbj/intelligent-ui/antd`                | 19 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
 | `@kennylbj/intelligent-ui/guide`, `…/guide.md` | The guide for the model                            | –                       |
 | `@kennylbj/intelligent-ui/kit`                 | Helpers for making your own component set          | React 19                |
 | `@kennylbj/intelligent-ui/worker.js`           | The sandbox                                        | –                       |
+
+## Moving pictures
+
+A UI can draw with SVG tags, next to the components:
+
+```tsx
+export default function App() {
+  const [x, setX] = useState(100);
+  const [running, setRunning] = useState(false);
+  useFrame((dt) => setX((x) => (x + 200 * dt) % 680), running);
+  return (
+    <Stack>
+      <svg viewBox="0 0 680 200">
+        <Drag onMove={(at) => setX(at.x)}>
+          <circle cx={x} cy={100} r={20} fill="#1677ff" />
+        </Drag>
+      </svg>
+      <Button
+        label={running ? 'Pause' : 'Start'}
+        onClick={() => setRunning(!running)}
+      />
+    </Stack>
+  );
+}
+```
+
+- `useFrame(each, running)` calls `each` before every frame, with the seconds since the last one. A picture rests while the reply is still being written, while it is off the screen, and after an error, until the user does something.
+- `<Drag>` tells where the pointer is, in units of the `viewBox`.
+- SVG is limited to shapes, texts, gradients, clip paths and markers, with a fixed list of attributes. Nothing in it can load a file. A picture is as wide as its place, and always on white, because the model doesn't know the theme.
+
+QuickJS runs a program many times slower than the browser would. A few hundred shapes move at 60 frames a second. Pictures that are calculated pixel by pixel, or simulations of thousands of bodies, are too much for it.
+
+A model thinks long about a moving picture. DeepSeek V4.1 Flash needed 6,000 to 26,000 tokens for one, most of them for thinking. Allow at least 32,000 tokens for a reply, or some will end before the UI has begun.
+
+In ordinary React code, both come from `@kennylbj/intelligent-ui/antd`, so that a UI can become a part of an app. `/kit` has `useFrame` for your own component set.
 
 ## The Worker
 
@@ -90,7 +129,7 @@ A program that goes over one of these limits stops, or is drawn without its end,
 | What                                        | Limit             |
 | ------------------------------------------- | ----------------- |
 | Source                                      | 32,768 characters |
-| Time for one drawing or one click           | 0.3 s             |
+| Time for one drawing, one click or frame    | 0.3 s             |
 | Memory                                      | 32 MB             |
 | Components in one UI                        | 1,000             |
 | Table cells, steps and the like in one UI   | about 10,000      |
@@ -100,7 +139,7 @@ A program that goes over one of these limits stops, or is drawn without its end,
 
 The others wait or go to sleep with their state.
 
-Longer texts and lists are cut without an error: texts at 20,000 characters, words without a space at 1,000, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
+Longer texts and lists are cut without an error: texts at 20,000 characters, words without a space at 1,000, the outline of a shape at 100,000, lists at 2,000 items, a suggested message at 2,000 characters. The Ant Design components draw fewer:
 
 | What         | Limit                                                                      | What the reader sees   |
 | ------------ | -------------------------------------------------------------------------- | ---------------------- |
@@ -159,13 +198,13 @@ ask('…') in a click puts a text into the user's message box.`,
 
 This is only the bare minimum. `src/guide/template.md` in the repository is a template that was tested with a real model.
 
-A component gets data in its props, and elements in `children` and `object[]` props only: elsewhere an element becomes its text. Functions reach it only through `action` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
+A component gets data in its props, and elements in `children` and `object[]` props only: elsewhere an element becomes its text. Functions reach it only through `action` and `move` props and `onChange`. The program is not type checked, so expect any kind of value in any prop. One that throws is left out, and the rest of the UI stays. If a component draws much from little data, such as a table, tell its size in the third parameter of `defineKit`.
 
 Use `useDraft` in every field the user types in. The sandbox answers a few milliseconds after each key press, and without the hook letters typed in the middle of a text are lost.
 
 ## Testing a model
 
-Models differ in how well they write UIs. In a copy of the repository, this asks one 64 requests, 48 in Chinese and 16 in English. 52 are for a UI and 12 for plain text:
+Models differ in how well they write UIs. In a copy of the repository, this asks one 74 requests, 53 in Chinese and 21 in English. 60 are for a UI and 14 for plain text:
 
 ```sh
 pnpm build
