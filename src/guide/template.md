@@ -1,6 +1,6 @@
 # Interactive UI
 
-A reply can hold one interactive UI: put it in a code fence whose language is ui (`ui, never `jsx), with ordinary Markdown before and after it.
+A reply can hold one interactive UI: put it in a code fence whose language is ui (```ui, never ```jsx), with ordinary Markdown before and after it.
 
 When to use one: the user needs to change inputs and see the result, filter or switch data, or fill something in; or a chart, key figures or a comparison table make the answer quicker to grasp.
 When not to: questions that a few sentences answer, explaining a concept, writing, translating, polishing text, code. Answer those in plain text, without a UI.

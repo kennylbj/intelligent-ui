@@ -20,12 +20,14 @@ test('everything that a program could ever use is still there', () => {
 });
 
 /*
- * The wording was tested with real models. When this fails, run the evaluation
+ * The wording was tested with a real model. When this fails, run the evaluation
  * described in AGENTS.md with the new guide, and copy dist/guide.md to
  * test/data/guide.txt once it passes.
  */
 test('the guide is the one that was tested', () => {
   expect(guide).toBe(readFileSync('test/data/guide.txt', 'utf8'));
+  // A formatter for Markdown takes these for inline code and shortens them.
+  expect(guide).toContain('(```ui, never ```jsx)');
 });
 
 test('elements are allowed in rows only', () => {

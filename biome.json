@@ -10,7 +10,8 @@
       "!**/.prototype",
       "!fixtures",
       "!eval/results",
-      "!test-results"
+      "!test-results",
+      "!src/guide/template.md"
     ]
   },
   "formatter": {
