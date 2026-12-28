@@ -120,6 +120,7 @@
     "eval:check": "node eval/check.mjs",
     "playground": "pnpm build && node playground/serve.mjs",
     "screenshots": "pnpm build && node scripts/screenshots.mjs",
+    "looks": "pnpm build && node scripts/looks.mjs",
     "check": "pnpm lint && pnpm check:english && pnpm tsc && pnpm test && pnpm build && pnpm test:browser",
     "prepare": "husky",
     "prepack": "pnpm build"
