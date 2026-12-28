@@ -102,7 +102,7 @@ Rules for the entry points. Each one has broken a real project before:
 ## Releases
 
 1. Raise the version in `package.json`, and describe it in `CHANGELOG.md`.
-2. Commit, and push the tag `v<version>`. `.github/workflows/release.yml` runs all checks and publishes to npm.
+2. Commit, and push the tag `v<version>`. `.github/workflows/release.yml` checks the package and publishes it to npm. Tag only a commit of `main` whose CI is green: the release doesn't try the lowest and newest versions of the libraries.
 
 A version with a hyphen, such as `0.3.0-rc.1`, goes to the npm tag `next`. A version can't be published twice, and hardly ever be taken back.
 
@@ -110,12 +110,12 @@ A version with a hyphen, such as `0.3.0-rc.1`, goes to the npm tag `next`. A ver
 
 - **Components and props are add-only.** Saved chats contain UI code. A component, a prop or a word that a prop may hold can be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all, and `test/browser/props.test.ts` checks that each one makes a difference on screen.
 - **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
-- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with real models; small edits can change the results. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
-- **Language**: the guide is in English, and tells the model to use the user's language. Don't name one language alone in it: with only Chinese mentioned, some English requests got Chinese labels. A word that a component adds itself goes into `src/antd/locale/words.ts`, in every language, and reaches the component through `useReader`.
+- **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with a real model; small edits can change the results. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
+- **Language**: the guide is in English, and tells the model to use the user's language. Don't name one language alone in it: with only Chinese mentioned, some English requests got Chinese labels. A word that a component adds itself is declared in `src/antd/locale/words.ts`, written in `en.ts` and `zh/text.ts`, and reaches the component through `useReader`.
 - **The checker** `eval/judge.mjs` has its own tests, with right and wrong replies in `test/data/samples.mjs`. When it judges a reply wrongly, add the reply there.
 - **English**: comments, docs, test names and commit messages. Chinese is allowed only as data, in `locale/zh/` folders, `fixtures/`, `eval/requests/` and `test/data/`. `pnpm check:english` and the commit hooks enforce it.
 - **No private information**: no names of customers or internal platforms, no addresses, keys or real documents. This includes recorded replies and tests. Sample data is generic, such as Department A.
-- **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome.
+- **Biome** formats and lints. The pre-commit hook runs `lint-staged` with Biome. It leaves `src/guide/template.md` alone, because the model reads that text exactly as written.
 - **Commit messages** follow conventional commits (`commitlint` with `@commitlint/config-conventional`). Do not add a `Co-Authored-By` trailer. Write the entire message (subject, body and any trailers) in English, with no Chinese characters: when a commit touches Chinese text, describe it in English instead of quoting it.
 - **TypeScript strict mode** is enabled. Relative imports end in `.js`.
 - **Node >= 22** is required for development, but not for using the package.

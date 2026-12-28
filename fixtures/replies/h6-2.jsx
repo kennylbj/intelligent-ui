@@ -29,7 +29,7 @@ export default function App() {
 
       {step === 0 && (
         <Section title="第一步：企业信息">
-          <TextInput label="企业名称" value={company} placeholder="例如：华东智能制造有限公司" onChange={setCompany} />
+          <TextInput label="企业名称" value={company} placeholder="例如：示例制造有限公司" onChange={setCompany} />
           <NumberInput label="合同金额" value={amount} min={0} step={1} unit="万元" onChange={setAmount} />
           {!canNext && <Note text="请填写企业名称，并确保合同金额大于 0。" tone="warning" />}
         </Section>

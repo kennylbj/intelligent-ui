@@ -89,7 +89,7 @@ return (<Stack><Select label="请假类型" value={t} onChange={setT} options={[
 \`\`\`ui
 export default function App() {
 const [a,setA]=useState('');
-return (<Stack><Text content="大额现金交易报告标准是？" /><Select label="答案" value={a} onChange={setA} options={['5 万元','20 万元']} />{a && <Note tone={a==='5 万元'?'success':'error'} text={a==='5 万元'?'答对了':'答错了，标准是 5 万元'} />}</Stack>);
+return (<Stack><Text content="密码至少应有多少位？" /><Select label="答案" value={a} onChange={setA} options={['12 位','4 位']} />{a && <Note tone={a==='12 位'?'success':'error'} text={a==='12 位'?'答对了':'答错了，至少应有 12 位'} />}</Stack>);
 }
 \`\`\`
 `,
@@ -595,5 +595,33 @@ export default function App() { const [d,setD]=useState(3); return <Stack><Numbe
 \`\`\``,
     'another language: 合计',
     'Chinese words around the UI for a request in English',
+  ],
+  [
+    'en3',
+    `Sales grew every month.
+
+\`\`\`ui
+export default function App() { const d=[1200,1230,1265,1290,1340,1388].map((v,i)=>({m:(i+1)+'月',Sales:v})); return <Chart type="line" data={d} x="m" y={['Sales']} />; }
+\`\`\``,
+    'another language: 1月',
+    'Chinese names in the chart for a request in English',
+  ],
+  [
+    'en3',
+    `Sales grew every month.
+
+\`\`\`ui
+export default function App() { const d=[1200,1230,1265,1290,1340,1388].map((v,i)=>({m:i+1,Sales:v})); return <Chart type="line" data={d} x="m" y={['Sales']} unit="千美元" />; }
+\`\`\``,
+    'another language: 千美元',
+    'a Chinese unit in the chart for a request in English',
+  ],
+  [
+    'd1',
+    `\`\`\`ui
+export default function App() { const d=[1200,1230,1265,1290,1340,1388].map((v,i)=>({m:i+1,Sales:v})); return <Chart type="line" data={d} x="m" y={['Sales']} />; }
+\`\`\``,
+    'nothing in Chinese',
+    'single English words for a request in Chinese',
   ],
 ];

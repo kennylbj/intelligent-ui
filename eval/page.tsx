@@ -40,6 +40,9 @@ const INPUTS: Record<string, string> = {
   TextInput: 'text',
 };
 
+/** Words of a component that aren't in the page, or not yet. */
+const drawn = new Map<string, string[]>();
+
 /** Draws the real component and remembers how to use it. */
 const watched = (name: string, Real: ComponentType<any>) => {
   const kind = INPUTS[name];
@@ -48,11 +51,14 @@ const watched = (name: string, Real: ComponentType<any>) => {
     const id = useId();
     useEffect(() => {
       if (kind) {
+        const options = Array.isArray(props.options) ? props.options : [];
+        const names = options.map((option: any) => option?.label ?? option);
+        drawn.set(id, [...names, props.placeholder ?? ''].map(String));
         inputs.set(id, {
           kind,
           label: String(props.label ?? ''),
           value: props.value,
-          options: Array.isArray(props.options) ? props.options : [],
+          options,
           min: Number(props.min ?? Number.NEGATIVE_INFINITY),
           max: Number(props.max ?? Number.POSITIVE_INFINITY),
           set: (value) => props.onChange?.(value),
@@ -64,6 +70,8 @@ const watched = (name: string, Real: ComponentType<any>) => {
           Object.fromEntries(y.map((key) => [key, row?.[key]])),
         );
         charts.set(id, { type: String(props.type), y, data });
+        const names = rows.map((row: any) => row?.[props.x]);
+        drawn.set(id, [...names, ...y, props.unit ?? ''].map(String));
       } else if (props.value === null) {
         // What the sandbox makes of NaN. The component shows a dash.
         errors.push(`${props.label} is not a number`);
@@ -73,6 +81,7 @@ const watched = (name: string, Real: ComponentType<any>) => {
       () => () => {
         inputs.delete(id);
         charts.delete(id);
+        drawn.delete(id);
       },
       [id],
     );
@@ -164,7 +173,7 @@ const press = async (label: RegExp, value: string): Promise<string | null> => {
 const page = {
   read: () => ({
     all: texts(true).join(' ').slice(0, MOST),
-    parts: texts(true).slice(0, MOST),
+    parts: [...texts(true), ...[...drawn.values()].flat()].slice(0, MOST),
     visible: texts(false).join(' ').slice(0, MOST),
     // Without what the user chose, which is no answer of the program.
     pieces: texts(false, false),

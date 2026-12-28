@@ -8,18 +8,19 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
+# Actions are named by commit: a tag can be moved to other code.
 jobs:
-  publish:
+  pack:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-      # Without a cache: whatever ends up in the package comes from the lockfile.
+      # No cache: only the lockfile decides what ends up in the package.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          package-manager-cache: false
       - name: The tag is the version of the package
         run: |
           version=$(node -p "require('./package.json').version")
@@ -27,7 +28,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm playwright install --with-deps --only-shell chromium
       - run: pnpm check
+      - run: pnpm test:consumers
+      - run: pnpm pack --pack-destination packed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package
+          path: packed/*.tgz
+
+  # On its own, so that no other code runs where publishing is allowed.
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package
       # `latest` is for finished versions only.
       - run: |
           case "$GITHUB_REF_NAME" in *-*) tag=next ;; *) tag=latest ;; esac
-          npm publish --tag "$tag"
+          npm publish ./*.tgz --access public --tag "$tag"

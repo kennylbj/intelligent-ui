@@ -34,7 +34,7 @@ export default function App() {
 
       {step === 0 && (
         <Section title="第一步：客户信息">
-          <TextInput label="企业名称" value={company} placeholder="例如：华东精密机械有限公司" onChange={setCompany} />
+          <TextInput label="企业名称" value={company} placeholder="例如：示例机械有限公司" onChange={setCompany} />
           <NumberInput label="合同金额" value={amount} min={0} step={10} unit="万元" onChange={setAmount} />
         </Section>
       )}

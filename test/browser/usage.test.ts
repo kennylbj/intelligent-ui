@@ -426,3 +426,31 @@ test('says so when only a part of the data is drawn', async ({ sandbox }) => {
     [50, 60],
   ]);
 });
+
+test('the words of the components follow the page', async ({ sandbox }) => {
+  const speak = (english: boolean) =>
+    sandbox.page.evaluate((yes) => window.host.speakEnglish(yes), english);
+  await sandbox.show(
+    app(
+      `<Tabs>
+        <TabItem label="A"><Chart type="bar" data={rows} x="n" y={['v']} /></TabItem>
+        <TabItem label="B"><Chart type="pie" data={rows.slice(0, 9)} x="n" y={['v']} /></TabItem>
+      </Tabs>`,
+      'const rows = Array.from({ length: 1100 }, (_, i) => ({ n: `n${i}`, v: i + 1 }))',
+    ),
+  );
+  const charts = sandbox.ui.locator('[data-chart]');
+  await expect(charts.first().locator('canvas')).toHaveCount(1);
+  // One of the charts is on a hidden tab meanwhile.
+  await speak(true);
+  await expect(
+    sandbox.ui.getByText('Showing the first 1000 of 1100'),
+  ).toBeVisible();
+  await expect(charts.first()).toHaveAttribute('aria-label', /This is a chart/);
+  await sandbox.ui.getByRole('tab', { name: 'B' }).click();
+  await expect(charts.last()).toHaveAttribute('aria-label', /Other/);
+  await expect(charts.last().locator('canvas')).toHaveCount(1);
+  await speak(false);
+  await expect(charts.last()).not.toHaveAttribute('aria-label', /Other/);
+  await expect(charts.last().locator('canvas')).toHaveCount(1);
+});

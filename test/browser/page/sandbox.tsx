@@ -17,6 +17,7 @@ export interface Shown {
 /** What the tests use from outside. */
 export interface SandboxPage {
   show(list: Shown[]): void;
+  speakEnglish(yes: boolean): void;
   asks: string[];
   errors: Failure[];
   /** Messages to the Workers. */
@@ -46,8 +47,10 @@ window.Worker = CountedWorker;
 
 const App = () => {
   const [list, show] = useState<Shown[]>([]);
+  const [english, speakEnglish] = useState(false);
   const [host] = useState<SandboxPage>(() => ({
     show,
+    speakEnglish,
     asks: [],
     errors: [],
     sent,
@@ -62,20 +65,20 @@ const App = () => {
     placeholder: <p>loading</p>,
     fallback: <p>failed</p>,
   };
-  return list.map(({ key, source, streaming }) => (
-    <section key={key} id={key}>
-      <IntelligentUI
-        {...props}
-        kit={antdKit}
-        source={source}
-        streaming={streaming}
-      />
-    </section>
-  ));
+  return (
+    <Page english={english}>
+      {list.map(({ key, source, streaming }) => (
+        <section key={key} id={key}>
+          <IntelligentUI
+            {...props}
+            kit={antdKit}
+            source={source}
+            streaming={streaming}
+          />
+        </section>
+      ))}
+    </Page>
+  );
 };
 
-createRoot(document.getElementById('root') as HTMLElement).render(
-  <Page>
-    <App />
-  </Page>,
-);
+createRoot(document.getElementById('root') as HTMLElement).render(<App />);

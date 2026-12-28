@@ -115,7 +115,7 @@ const blemishes = ({ all, errors, charts }) => [
 ];
 
 /** Two or more words: a single one may be a name, such as Excel. */
-const ENGLISH = /[A-Za-z]{3,} +[A-Za-z]{3,}/;
+const ENGLISH = /\b[A-Za-z]{3,} +[A-Za-z]{3,}/;
 
 /** The first text that isn't in the language of the request. */
 const foreign = (request, pieces) => {
@@ -172,6 +172,7 @@ export const judge = async (page, request, reply, shot) => {
   const [code, ...more] = codesOf(reply);
   if (!request.ui) {
     const isUI = code !== undefined || /export default function/.test(reply);
+    // The language of a text is up to the prompt of the host.
     return isUI ? ['a UI nobody needs'] : [];
   }
   if (code === undefined) return ['no UI'];
@@ -202,6 +203,9 @@ export const judge = async (page, request, reply, shot) => {
   // The words around the UI count as well, without the code of others.
   const around = reply.replace(/^```[\s\S]*?(?:^```|$(?![\s\S]))/gm, '');
   const pieces = [...screen.parts, ...screen.asks];
+  if (language === 'zh' && !pieces.some((piece) => CJK.test(piece))) {
+    faults.push('another language: nothing in Chinese');
+  }
   faults.push(...foreign(request, [...pieces, ...around.split('\n')]));
   if (more.length > 0) faults.push(`${more.length + 1} UIs`);
   if (!isPlotted) faults.push('a chart stays empty');

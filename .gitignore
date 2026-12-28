@@ -12,3 +12,6 @@ test-results
 playwright-report
 /playground/dist
 /eval/results
+/packed
+.env*
+.npmrc

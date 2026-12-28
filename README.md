@@ -187,4 +187,4 @@ There is no promise of support, also not for security problems. `AGENTS.md` desc
 
 ## License
 
-[MIT](https://github.com/kennylbj/intelligent-ui/blob/main/LICENSE). The Worker contains [QuickJS](https://bellard.org/quickjs/), through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten), and [Sucrase](https://github.com/alangpierce/sucrase), all under the MIT License. Their notices are at the top of `dist/worker.js`.
+[MIT](https://github.com/kennylbj/intelligent-ui/blob/main/LICENSE). The Worker contains [QuickJS](https://bellard.org/quickjs/), through [quickjs-emscripten](https://github.com/justjake/quickjs-emscripten), and [Sucrase](https://github.com/alangpierce/sucrase), under the MIT License, and ts-interface-checker, under the Apache License 2.0. The notices of all parts are at the top of `dist/worker.js`.

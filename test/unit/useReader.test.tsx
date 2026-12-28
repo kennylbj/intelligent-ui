@@ -8,15 +8,19 @@ import { Slider, Table } from '../../src/antd/index.js';
 import { zh } from '../../src/antd/locale/zh/text.js';
 
 beforeAll(() => {
+  // What jsdom lacks. Versions of Ant Design use the old or the new names.
+  const nothing = () => {};
   const matchMedia = () => ({
-    addListener: () => {},
-    removeListener: () => {},
+    addListener: nothing,
+    removeListener: nothing,
+    addEventListener: nothing,
+    removeEventListener: nothing,
   });
   vi.stubGlobal('matchMedia', matchMedia);
   const Observer = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe = nothing;
+    unobserve = nothing;
+    disconnect = nothing;
   };
   vi.stubGlobal('ResizeObserver', Observer);
 });
@@ -45,6 +49,11 @@ test.each([undefined, enUS])(
     expect(document.querySelector('label')?.textContent).toBe('Weight: 5 kg');
   },
 );
+
+test('takes a locale without a name for English', () => {
+  show({ Table: { filterConfirm: 'Go' } } as typeof enUS);
+  expect(screen.getByText('Yes')).toBeTruthy();
+});
 
 test('speaks Chinese where Ant Design does', () => {
   show(zhCN);

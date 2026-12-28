@@ -2,7 +2,7 @@ import { defineSpec } from '../core/spec.js';
 
 /*
  * The component set as the model sees it. The wording of `about` was tested
- * with real models: see AGENTS.md before changing it. Saved chats contain code written
+ * with a real model: see AGENTS.md before changing it. Saved chats contain code written
  * against it: add components and props, but never rename or remove any.
  */
 export const spec = /* @__PURE__ */ defineSpec({

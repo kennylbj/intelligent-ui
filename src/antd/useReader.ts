@@ -10,5 +10,6 @@ const inChinese = /* @__PURE__ */ createReader(zh);
 /** Reads props in the language that Ant Design's `ConfigProvider` is set to. */
 export const useReader = (): Reader => {
   const { locale } = useContext(ConfigProvider.ConfigContext);
-  return locale?.locale.startsWith('zh') ? inChinese : inEnglish;
+  // A locale made by hand may lack its name.
+  return locale?.locale?.startsWith('zh') ? inChinese : inEnglish;
 };

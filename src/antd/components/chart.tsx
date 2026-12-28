@@ -122,7 +122,8 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   // The same data arrives as new objects with every drawing.
   const data = JSON.stringify(chart);
   useEffect(() => {
-    if (!plot || width === 0) return;
+    // Disposed when the language has just changed: a new one is on its way.
+    if (!plot || plot.isDisposed() || width === 0) return;
     plot.resize({ width: 'auto', height });
     const option = chartOption(JSON.parse(data), look, width, measure);
     plot.setOption(option, { notMerge: true });

@@ -23,7 +23,13 @@ export const requests = [
     id: 'en3',
     ask: 'Monthly sales from January to June, in thousands of dollars: 1200, 1230, 1265, 1290, 1340, 1388. Chart the trend.',
     ui: true,
-    see: { chart: [1200, 1388], chartType: /line|bar/ },
+    see: {
+      chart: [
+        [1200, 1200000],
+        [1388, 1388000],
+      ],
+      chartType: /line|bar/,
+    },
   },
   {
     id: 'en4',
@@ -42,11 +48,11 @@ export const requests = [
     id: 'en6',
     ask: 'Let me filter these contracts by department: Office chairs, Administration, $12,000; CRM upgrade, Sales, $85,000; Server room, IT, $260,000; Cleaning, Administration, $64,000; Ad campaign, Sales, $42,000; Network switches, IT, $98,000.',
     ui: true,
-    see: { text: /Server room/ },
+    see: { text: /server room/i },
     steps: [
       {
         set: [[/department/i, 'Sales']],
-        see: { text: /Ad campaign/, notText: /Server room|Cleaning/ },
+        see: { text: /ad campaign/i, notText: /server room|cleaning/i },
       },
     ],
   },
@@ -72,12 +78,12 @@ export const requests = [
         set: [
           [/days/i, 3],
           [/reason/i, 'family visit'],
-          [/type/i, 'personal'],
+          [/type|kind|category/i, 'personal'],
         ],
       },
       {
         click: /write|draft|request|generate|submit/i,
-        ask: /3[\s\S]*family visit|family visit[\s\S]*3/,
+        ask: /^(?=[\s\S]*personal)(?=[\s\S]*3)(?=[\s\S]*family visit)/i,
       },
     ],
   },
