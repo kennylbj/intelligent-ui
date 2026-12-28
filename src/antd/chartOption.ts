@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts';
+import { isInOrder } from './figures.js';
 import { toList, toNumber, toPlain } from './read.js';
 import { MOST } from './sizes.js';
 
@@ -35,11 +36,6 @@ const short = (name: string) =>
 const MIN_ROOM = 24;
 const MAX_LINES = 4;
 
-/** Pixels of a pie: its radius, and the lines and gaps beside it. */
-const RADIUS = 84;
-const LINE = { length: 12, length2: 8 };
-const BESIDE = RADIUS + LINE.length + LINE.length2 + 16;
-
 export type Measure = (text: string) => number;
 
 /**
@@ -68,8 +64,11 @@ export const wrap = (name: string, room: number, measure: Measure): string => {
 /** With more marks than this, values are left to the axis and the tooltip. */
 const MAX_LABELS = 12;
 
+/** With more points than this, a line has no dots, not even hidden ones. */
+const MAX_DOTS = 100;
+
 /** ECharts formats the axis like this, but not the labels and the tooltip. */
-const format = (value: unknown): string =>
+export const format = (value: unknown): string =>
   typeof value === 'number'
     ? value.toLocaleString('en-US', {
         maximumFractionDigits: Math.abs(value) < 1 ? 4 : 2,
@@ -93,7 +92,7 @@ export interface ChartTheme {
  * There are no more than eight hues that everyone can tell apart. Further
  * series are grey, and told apart by the tooltip.
  */
-const colorsOf = ({ dark, quiet }: ChartTheme): string[] => [
+export const colorsOf = ({ dark, quiet }: ChartTheme): string[] => [
   ...(dark ? DARK : LIGHT),
   ...Array(MOST.series).fill(quiet),
 ];
@@ -142,11 +141,21 @@ export const readChart = (props: {
   };
 };
 
+export interface Slice {
+  name: string;
+  value: number;
+  /** Of all slices together, as a percentage. */
+  share: string;
+}
+
 /**
  * The slices in the order of the program, so that a colour stays with its name
  * while the values change. Never more of them than there are colours.
  */
-const slicesOf = ({ names, series }: ChartData, others: string) => {
+export const slicesOf = (
+  { names, series }: ChartData,
+  others: string,
+): Slice[] => {
   const values = series[0]?.values ?? [];
   let slices = names.map((name, i) => ({
     name,
@@ -166,40 +175,64 @@ const slicesOf = ({ names, series }: ChartData, others: string) => {
   }
   return slices.map((slice) => ({
     ...slice,
-    label: `${slice.name} ${Number(((100 * slice.value) / total).toFixed(2))}%`,
+    share: `${Number(((100 * slice.value) / total).toFixed(2))}%`,
   }));
 };
 
-export interface LegendItem {
-  key: number;
-  name: string;
-  color: string;
-}
+/** Things that are compared, and don't follow on each other. */
+const MAX_ROWS = 8;
 
 /**
- * What to list below the chart: the series if there are several, and the
- * slices of a pie if there is no room for their names around it.
+ * Whether the bars lie on their side. Then there is room for the names, and
+ * every bar ends in its value.
  */
-export const legendOf = (
-  chart: ChartData,
-  theme: ChartTheme,
+export const isLying = ({ type, names, series }: ChartData): boolean =>
+  type === 'bar' &&
+  series.length === 1 &&
+  names.length <= MAX_ROWS &&
+  !isInOrder(names) &&
+  !hasNegative(series);
+
+const hasNegative = (series: ChartData['series']): boolean =>
+  series.some(({ values }) => values.some((value) => (value ?? 0) < 0));
+
+/** A unit that can stand behind every value: 45%, 12 kWh, but not `per year`. */
+const isShort = (unit: string): boolean => unit.length <= 4;
+
+/** The unit where it is written once, above the chart. */
+export const unitAbove = (chart: ChartData): string =>
+  isLying(chart) && isShort(chart.unit) ? '' : chart.unit;
+
+/** Pixels of an upright chart, and of a pie. */
+const HEIGHT = 220;
+const RADIUS = 80;
+/** Of one lying bar, with a name of one line. */
+const ROW = 34;
+const LINE = 16;
+
+/** The names beside lying bars: up to a third of the width, or 200 pixels. */
+const wrapBeside = (
+  names: string[],
   width: number,
   measure: Measure,
-): LegendItem[] | null => {
-  const names =
-    chart.type === 'pie'
-      ? slicesOf(chart, theme.others).map(({ label }) => label)
-      : chart.series.map(({ name }) => name);
-  if (chart.type === 'pie') {
-    // Not known yet, or on a hidden tab.
-    if (width === 0) return null;
-    const room = width / 2 - BESIDE;
-    if (names.every((name) => measure(name) <= room)) return null;
-  } else if (names.length < 2) {
-    return null;
-  }
-  const color = colorsOf(theme);
-  return names.map((name, i) => ({ key: i, name, color: color[i] ?? '' }));
+): string[] =>
+  // Not known yet, or on a hidden tab.
+  width === 0
+    ? names
+    : names.map((name) => wrap(name, Math.min(width * 0.34, 200), measure));
+
+/** With less room the names take more lines, and the chart is never lower. */
+export const heightOf = (
+  chart: ChartData,
+  width: number,
+  measure: Measure,
+): number => {
+  if (chart.type === 'pie') return 2 * RADIUS + 8;
+  if (!isLying(chart)) return HEIGHT;
+  const lines = wrapBeside(chart.names, width, measure).map(
+    (name) => name.split('\n').length,
+  );
+  return chart.names.length * Math.max(ROW, Math.max(...lines) * LINE + 12);
 };
 
 export const chartOption = (
@@ -209,20 +242,28 @@ export const chartOption = (
   measure: Measure,
 ): EChartsOption => {
   const { type, names, series, unit } = chart;
-  const label = { color: theme.quiet, fontFamily: theme.font };
-  const valueLabel = {
-    ...label,
+  const isBelowZero = hasNegative(series);
+  const withUnit = (value: unknown) =>
+    `${format(value)}${theme.gap(unit)}${unit}`;
+  const quiet = { color: theme.quiet, fontFamily: theme.font };
+  const figure = {
     show: true,
-    position: 'top' as const,
-    formatter: ({ value }: { value?: unknown }) => format(value),
+    color: theme.ink,
+    fontFamily: theme.font,
+    fontWeight: 600,
   };
+  const isOnSide = isLying(chart);
   const base: EChartsOption = {
     color: colorsOf(theme),
     animation: false,
-    // The first dimension of an axis chart is the position of the category.
+    // One dimension of an axis chart is the position of the category.
     aria: {
       enabled: true,
-      label: { data: { excludeDimensionId: type === 'pie' ? [] : [0] } },
+      label: {
+        data: {
+          excludeDimensionId: type === 'pie' ? [] : [isOnSide ? 1 : 0],
+        },
+      },
     },
     textStyle: { fontFamily: theme.font, color: theme.ink },
     tooltip: {
@@ -232,41 +273,119 @@ export const chartOption = (
       confine: true,
       backgroundColor: theme.surface,
       borderColor: theme.line,
+      borderRadius: 8,
+      padding: [8, 12],
       textStyle: { color: theme.ink, fontSize: 13 },
-      valueFormatter: (value) => `${format(value)}${theme.gap(unit)}${unit}`,
+      valueFormatter: withUnit,
     },
   };
 
-  const legend = legendOf(chart, theme, width, measure);
   if (type === 'pie') {
+    const slices = slicesOf(chart, theme.others);
+    const isWhole = slices.filter(({ value }) => value > 0).length === 1;
     return {
       ...base,
       tooltip: { ...base.tooltip, trigger: 'item' },
       series: [
         {
           type: 'pie',
-          radius: [RADIUS * 0.6, RADIUS],
-          data: slicesOf(chart, theme.others).map(
-            ({ name, value, label: formatter }) => ({
-              name,
-              value,
-              label: { formatter: () => formatter },
-            }),
-          ),
-          itemStyle: { borderColor: theme.surface, borderWidth: 2 },
-          label: { ...label, show: !legend },
-          labelLine: { ...LINE, show: !legend },
+          radius: [RADIUS * 0.65, RADIUS],
+          data: slices.map(({ name, value }) => ({ name, value })),
+          // A gap and not a border, which would need the colour behind it.
+          padAngle: isWhole ? 0 : 1.5,
+          itemStyle: { borderRadius: 4 },
+          label: { show: false },
+          labelLine: { show: false },
         },
       ],
     };
   }
 
-  const labelled = names.length * series.length <= MAX_LABELS;
-  const room = (width - 64) / names.length - 8;
+  if (isOnSide) {
+    const [{ name, values } = { name: '', values: [] }] = series;
+    const lines = wrapBeside(names, width, measure);
+    const written = values.map((value) =>
+      isShort(unit) ? withUnit(value) : format(value),
+    );
+    const widest = (texts: string[]) =>
+      Math.max(...texts.flatMap((text) => text.split('\n')).map(measure));
+    const beside = widest(lines) + 16;
+    return {
+      ...base,
+      tooltip: {
+        ...base.tooltip,
+        trigger: 'axis',
+        axisPointer: { type: 'none' },
+      },
+      // The values are bold, and so a little wider than measured.
+      grid: {
+        left: beside,
+        right: widest(written) * 1.1 + 16,
+        top: 0,
+        bottom: 0,
+      },
+      xAxis: {
+        type: 'value',
+        show: false,
+        min: 0,
+        max: Math.max(...values.map((value) => value ?? 0)) || 1,
+      },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: names,
+        axisTick: { show: false },
+        axisLine: { show: false },
+        axisLabel: {
+          color: theme.ink,
+          fontFamily: theme.font,
+          interval: 0,
+          lineHeight: LINE,
+          align: 'left',
+          margin: beside,
+          formatter: (_: string, i: number) => lines[i] ?? '',
+        },
+      },
+      series: [
+        {
+          type: 'bar',
+          name,
+          barWidth: 14,
+          label: {
+            ...figure,
+            position: 'right',
+            distance: 8,
+            formatter: ({ dataIndex }) => written[dataIndex] ?? '',
+          },
+          itemStyle: { borderRadius: [0, 4, 4, 0] },
+          data: values,
+        },
+      ],
+    };
+  }
+
+  const marks = names.length * series.length;
+  const labelled = type === 'bar' && marks <= MAX_LABELS;
+  // The axis would only repeat what every bar says of itself.
+  const isPlain =
+    labelled &&
+    series.length === 1 &&
+    !isBelowZero &&
+    (series[0]?.values ?? []).every(
+      (value) => measure(format(value)) * 1.1 + 4 <= width / names.length,
+    );
+  const room = (width - (isPlain ? 0 : 40)) / names.length - 8;
+  // Some of the months are enough, and better than all in pieces.
+  const isBroken = (name: string) =>
+    (name.match(/\w+/g) ?? []).some((word) => measure(word) > room);
   const wrapped =
-    names.length <= MAX_LABELS && room >= MIN_ROOM
+    names.length <= MAX_LABELS &&
+    room >= MIN_ROOM &&
+    !(isInOrder(names) && names.some(isBroken))
       ? names.map((name) => wrap(name, room, measure))
       : null;
+  // The value of a bar that goes down is between the bar and its name.
+  const below = { ...quiet, margin: isBelowZero && labelled ? 22 : 8 };
   return {
     ...base,
     tooltip: {
@@ -274,45 +393,33 @@ export const chartOption = (
       trigger: 'axis',
       axisPointer: { type: type === 'bar' ? 'shadow' : 'line' },
     },
-    // Not the name of the axis: that one is cut off at the edge.
-    graphic: {
-      type: 'text',
-      left: 8,
-      top: 4,
-      silent: true,
-      style: {
-        text: unit,
-        fill: theme.quiet,
-        font: `12px ${theme.font}`,
-        width: width - 16,
-        overflow: 'truncate',
-      },
-    },
     grid: {
-      left: 8,
-      right: 24,
-      top: unit ? 36 : 24,
-      bottom: 8,
+      left: 0,
+      right: type === 'line' ? 8 : 0,
+      top: 24,
+      bottom: 0,
       containLabel: true,
     },
     xAxis: {
       type: 'category',
       data: names,
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: theme.line } },
+      // Names below the chart, and not across the bars that go down.
+      axisLine: { onZero: false, lineStyle: { color: theme.line } },
       axisLabel: wrapped
         ? {
-            ...label,
+            ...below,
             interval: 0,
             lineHeight: 14,
             formatter: (_: string, i: number) => wrapped[i] ?? '',
           }
-        : { ...label, hideOverlap: true },
+        : { ...below, hideOverlap: true },
     },
     yAxis: {
       type: 'value',
-      axisLabel: label,
-      splitLine: { lineStyle: { color: theme.line } },
+      splitNumber: 4,
+      axisLabel: { ...quiet, show: !isPlain },
+      splitLine: { show: !isPlain, lineStyle: { color: theme.line } },
     },
     series: series.map(({ name, values }) =>
       type === 'line'
@@ -321,33 +428,51 @@ export const chartOption = (
             name,
             symbol: 'circle',
             symbolSize: 8,
-            showSymbol: names.length <= MAX_LABELS * 2,
-            lineStyle: { width: 2 },
-            itemStyle: { borderColor: theme.surface, borderWidth: 2 },
+            showAllSymbol: true,
+            lineStyle: { width: 2, cap: 'round', join: 'round' },
+            areaStyle: series.length === 1 ? { opacity: 0.1 } : undefined,
+            emphasis: { itemStyle: { opacity: 1 } },
             labelLayout: { hideOverlap: true },
-            // The last value stands for a short line; the rest is in the
-            // tooltip. It ends at its point, which is close to the edge.
-            data: values.map((value, i) =>
-              i === values.length - 1
-                ? { value, label: { ...valueLabel, align: 'right' as const } }
-                : value,
-            ),
+            data: values.map((value, i) => {
+              // The last value stands for the line; the rest is in the
+              // tooltip. It ends at its point, which is close to the edge.
+              if (i === values.length - 1) {
+                const label = { ...figure, align: 'right' as const };
+                return {
+                  value,
+                  label: { ...label, position: 'top', formatter: writeValue },
+                };
+              }
+              // A point without neighbours has no line that shows it.
+              const isAlone =
+                (values[i - 1] ?? null) === null && values[i + 1] === null;
+              if (isAlone) return value;
+              // Where the pointer is, a dot appears.
+              return names.length <= MAX_DOTS
+                ? { value, itemStyle: { opacity: 0 } }
+                : { value, symbol: 'none' };
+            }),
           }
         : {
             type: 'bar',
             name,
-            barMaxWidth: 24,
+            barMaxWidth: 28,
             barGap: '10%',
-            label: { ...valueLabel, show: labelled },
+            label: { ...figure, show: labelled, formatter: writeValue },
             labelLayout: { hideOverlap: true },
-            data: values.map((value) => ({
-              value,
-              itemStyle: {
-                borderRadius:
-                  value !== null && value < 0 ? [0, 0, 4, 4] : [4, 4, 0, 0],
-              },
-            })),
+            data: values.map((value) => {
+              const isDown = (value ?? 0) < 0;
+              return {
+                value,
+                label: { position: isDown ? 'bottom' : 'top' },
+                itemStyle: {
+                  borderRadius: isDown ? [0, 0, 4, 4] : [4, 4, 0, 0],
+                },
+              };
+            }),
           },
     ),
   };
 };
+
+const writeValue = ({ value }: { value?: unknown }): string => format(value);

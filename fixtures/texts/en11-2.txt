@@ -1,9 +1,9 @@
 Loan terms
 Loan amount
-[100000]
+[100,000]
 USD
 Annual interest rate
-：3.6
+3.6
 %
 Term: 12 monthly payments
 Summary

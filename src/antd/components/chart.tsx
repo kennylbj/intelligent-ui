@@ -1,31 +1,25 @@
-import { Empty, Flex, Typography, theme } from 'antd';
+import { Empty, theme } from 'antd';
 import type { ECharts } from 'echarts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ChartData,
   type ChartTheme,
   chartOption,
-  type LegendItem,
-  legendOf,
+  colorsOf,
+  format,
+  heightOf,
   type Measure,
   readChart,
+  slicesOf,
+  unitAbove,
 } from '../chartOption.js';
+import { Box, isDark } from '../look.js';
 import { type Props, toList } from '../read.js';
 import { useReader } from '../useReader.js';
-import { Cut, useBlockStyle } from './layout.js';
+import { Cut } from './layout.js';
 
-const HEIGHT = 260;
-/** Of a pie whose names are below it and not around it. */
-const LOW = 180;
 /** A canvas takes memory by its size. */
 const WIDEST = 1600;
-
-/** Whether a colour of the theme is a dark one. */
-const isDark = (color: string): boolean => {
-  const [, r = 'ff', g = 'ff', b = 'ff'] = /^#(..)(..)(..)/.exec(color) ?? [];
-  const light = [r, g, b].map((part) => Number.parseInt(part, 16));
-  return light.reduce((sum, part) => sum + part, 0) < 3 * 128;
-};
 
 /** Measures text in the size that ECharts uses. */
 const measureIn = (font: string): Measure => {
@@ -34,28 +28,59 @@ const measureIn = (font: string): Measure => {
   return (text) => context?.measureText(text).width ?? 12 * text.length;
 };
 
-/**
- * Names of the colours. Not drawn by ECharts, because the names come from the
+/*
+ * The names of the colours are not drawn by ECharts, because they come from the
  * program: here they wrap, however long and however many they are.
  */
-const Legend = ({ items }: { items: LegendItem[] }) => {
-  const { token } = theme.useToken();
+
+const Dot = ({ color }: { color: string | undefined }) => (
+  <span className="iui-dot" style={{ background: color }} />
+);
+
+/** What stands above the chart: the series if there are several, and the unit. */
+const Head = ({ chart, look }: { chart: ChartData; look: ChartTheme }) => {
+  const { series } = chart;
+  const unit = unitAbove(chart);
+  const colors = colorsOf(look);
+  if (!unit && series.length < 2) return null;
   return (
-    <Flex wrap justify="center" gap="4px 16px">
-      {items.map(({ key, name, color }) => (
-        <Flex key={key} gap={6} align="baseline">
-          <span
-            style={{ flex: 'none', width: 8, height: 8, background: color }}
-          />
-          <Typography.Text
-            type="secondary"
-            style={{ fontSize: token.fontSizeSM }}
-          >
-            {name}
-          </Typography.Text>
-        </Flex>
+    <div className="iui-head iui-label">
+      <div className="iui-names">
+        {series.length > 1 &&
+          series.map(({ name }, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: names may be there twice.
+            <span key={i}>
+              <Dot color={colors[i]} />
+              {name}
+            </span>
+          ))}
+      </div>
+      {unit && <span>{unit}</span>}
+    </div>
+  );
+};
+
+/** The slices of a pie, with their values and shares. */
+const Slices = ({ chart, look }: { chart: ChartData; look: ChartTheme }) => {
+  const { unit } = chart;
+  const slices = slicesOf(chart, look.others);
+  const colors = colorsOf(look);
+  // Values that are percentages already.
+  const areShares =
+    ['', '%'].includes(unit) &&
+    slices.every(({ value, share }) => share === `${format(value)}%`);
+  return (
+    <div className="iui-slices">
+      {slices.map(({ name, value, share }, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: names may be there twice.
+        <div className="iui-slice" key={i}>
+          <Dot color={colors[i]} />
+          <span>{name}</span>
+          {areShares || <b>{`${format(value)}${look.gap(unit)}${unit}`}</b>}
+          <span className="iui-share">{share}</span>
+        </div>
       ))}
-    </Flex>
+    </div>
   );
 };
 
@@ -84,8 +109,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
     [token, words],
   );
   const measure = useMemo(() => measureIn(look.font), [look.font]);
-  const legend = legendOf(chart, look, width, measure);
-  const height = chart.type === 'pie' && legend ? LOW : HEIGHT;
+  const height = heightOf(chart, width, measure);
 
   useEffect(() => {
     const element = box.current;
@@ -129,27 +153,30 @@ const Plot = ({ chart }: { chart: ChartData }) => {
     plot.setOption(option, { notMerge: true });
   }, [plot, data, width, height, look, measure]);
 
-  const style = useBlockStyle();
   if (isMissing) return <Nothing why={words.noChart} />;
-  return (
-    // Never lower than without the names below it: that would take away the
-    // scroll bar of the page, which gives a pie the room for names around it.
-    <Flex
-      vertical
-      justify="center"
-      style={{ ...style, maxWidth: WIDEST, minHeight: HEIGHT }}
-    >
-      <div style={{ position: 'relative', height, minWidth: 160 }}>
-        {/* Out of the flow: a canvas has a width of its own. A table would
-            grow to it, the canvas follow, and so on. */}
-        <div
-          ref={box}
-          data-chart={chart.type}
-          style={{ position: 'absolute', inset: 0 }}
-        />
+  // Out of the flow: a canvas has a width of its own. A table would grow to it,
+  // the canvas follow, and so on.
+  const canvas = (
+    <div
+      ref={box}
+      data-chart={chart.type}
+      style={{ position: 'absolute', inset: 0 }}
+    />
+  );
+  return chart.type === 'pie' ? (
+    <Box className="iui-block iui-pie">
+      <div style={{ position: 'relative', height, flex: `0 0 ${height}px` }}>
+        {canvas}
       </div>
-      {legend && <Legend items={legend} />}
-    </Flex>
+      <Slices chart={chart} look={look} />
+    </Box>
+  ) : (
+    <Box className="iui-block" style={{ maxWidth: WIDEST }}>
+      <Head chart={chart} look={look} />
+      <div style={{ position: 'relative', height, minWidth: 160 }}>
+        {canvas}
+      </div>
+    </Box>
   );
 };
 
@@ -158,7 +185,8 @@ export const Chart = (props: Props<'Chart'>) => {
   if (!chart) return <Nothing />;
   return (
     <>
-      <Plot chart={chart} />
+      {/* The canvas can't move to the other place that it has in a pie. */}
+      <Plot key={chart.type === 'pie' ? 'pie' : 'axes'} chart={chart} />
       <Cut shown={chart.names.length} all={toList(props.data).length} />
     </>
   );

@@ -1,6 +1,5 @@
-import { Card, Flex, Tabs as TabBar, Typography } from 'antd';
+import { Tabs as TabBar, Typography } from 'antd';
 import {
-  type CSSProperties,
   createContext,
   type ReactNode,
   useCallback,
@@ -12,22 +11,33 @@ import {
   useState,
 } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
+import { Box } from '../look.js';
 import { type Props, toPlain } from '../read.js';
 import { MOST } from '../sizes.js';
 import { useReader } from '../useReader.js';
 
-const GAP = 12;
-
 // Marked as pure, so that a bundle holds only the components it uses.
-const InRow = /* @__PURE__ */ createContext(false);
+/** What a component stands in. An app may use one without a `Stack`. */
+const Around = /* @__PURE__ */ createContext<'column' | 'row' | null>(null);
 
-/** The size of a block: the whole width, or a fair share of a row. */
-export const useBlockStyle = (): CSSProperties =>
-  useContext(InRow) ? { flex: '1 1 240px', minWidth: 0 } : { width: '100%' };
+/** Something small, which has a line of its own in a column. */
+export const Line = ({ children }: { children: ReactNode }) =>
+  useContext(Around) === 'column' ? (
+    <div className="iui-block">{children}</div>
+  ) : (
+    children
+  );
 
-/** In a row, a button lines up with the fields and not with their labels. */
-export const useButtonAlign = (): 'flex-end' | 'flex-start' =>
-  useContext(InRow) ? 'flex-end' : 'flex-start';
+/** Around elements that stand in a text or in a cell, and in no column. */
+export const Inside = ({ children }: { children: ReactNode }) => (
+  <Around.Provider value={null}>{children}</Around.Provider>
+);
+
+/** Figures begin a new line below fields, and fields below figures. */
+export const Break = ({ to }: { to: 'figures' | 'fields' }) =>
+  useContext(Around) === 'column' && (
+    <i className={`iui-break iui-to-${to}`} aria-hidden="true" />
+  );
 
 /** Tells the reader when a component draws only the beginning of its data. */
 export const Cut = ({ shown, all }: { shown: number; all: number }) => {
@@ -42,32 +52,29 @@ export const Cut = ({ shown, all }: { shown: number; all: number }) => {
 };
 
 const Column = ({ children }: { children?: ReactNode }) => (
-  <InRow.Provider value={false}>
-    <Flex vertical gap={GAP}>
-      {children}
-    </Flex>
-  </InRow.Provider>
+  <Around.Provider value="column">
+    <Box className="iui-block iui-col">{children}</Box>
+  </Around.Provider>
 );
 
-export const Stack = ({ direction, row, children }: Props<'Stack'>) => {
-  const inRow = Boolean(row) || direction === 'row';
-  const style = useBlockStyle();
-  return (
-    <InRow.Provider value={inRow}>
-      <Flex vertical={!inRow} wrap={inRow} gap={GAP} style={style}>
-        {children}
-      </Flex>
-    </InRow.Provider>
+export const Stack = ({ direction, row, children }: Props<'Stack'>) =>
+  row || direction === 'row' ? (
+    <Around.Provider value="row">
+      <Box className="iui-block iui-row">{children}</Box>
+    </Around.Provider>
+  ) : (
+    <Column>{children}</Column>
   );
-};
 
+/** A title above its content. In a row, a panel beside others. */
 export const Section = ({ title, children }: Props<'Section'>) => {
   const { toLabel } = useReader();
-  const style = useBlockStyle();
+  const name = toLabel(title);
   return (
-    <Card size="small" title={toLabel(title)} style={style}>
+    <Box className="iui-block iui-section">
+      {name && <div className="iui-title">{name}</div>}
       <Column>{children}</Column>
-    </Card>
+    </Box>
   );
 };
 
@@ -120,7 +127,7 @@ export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
 
   return (
     <TabsContext.Provider value={context}>
-      <div style={useBlockStyle()}>
+      <Box className="iui-block">
         <TabBar
           size="small"
           items={tabs.map(({ id, label }) => ({ key: id, label }))}
@@ -133,7 +140,7 @@ export const Tabs = ({ value, onChange, children }: Props<'Tabs'>) => {
         />
         {children}
         <Cut shown={tabs.length} all={registered.size} />
-      </div>
+      </Box>
     </TabsContext.Provider>
   );
 };

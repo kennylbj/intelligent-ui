@@ -4,7 +4,7 @@ Image
 Object
 Lens
 Focal length f
-：11
+11
 cm
 Image
 Object distance u

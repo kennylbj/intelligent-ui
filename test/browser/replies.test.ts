@@ -22,6 +22,12 @@ const PARTS = 12;
  */
 const TEXTS = 'fixtures/texts';
 const isRecording = process.env.RECORD_TEXTS === '1';
+/** How a number is written is up to the components: 1200 may become 1,200. */
+const withoutCommas = (text: string) =>
+  text.replace(/\d{1,3}(,\d{3})+(?!\d)/g, (number) =>
+    number.replaceAll(',', ''),
+  );
+
 const isDifferentEveryTime = /new Date\(\)|Date\.now|Math\.random/;
 
 const checkText = async (name: string, source: string, ui: Locator) => {
@@ -32,6 +38,8 @@ const checkText = async (name: string, source: string, ui: Locator) => {
     const walk = (node: Node) => {
       if (node instanceof HTMLElement && node.dataset.chart) {
         lines.push(node.ariaLabel ?? '');
+      } else if (node instanceof HTMLInputElement && node.type === 'radio') {
+        // Its text is beside it.
       } else if (node instanceof HTMLInputElement) {
         lines.push(`[${node.value || node.placeholder}]`);
       } else if (node instanceof Text) {
@@ -50,7 +58,9 @@ const checkText = async (name: string, source: string, ui: Locator) => {
     mkdirSync(TEXTS, { recursive: true });
     writeFileSync(file, text);
   }
-  expect(text, name).toBe(readFileSync(file, 'utf8'));
+  expect(withoutCommas(text), name).toBe(
+    withoutCommas(readFileSync(file, 'utf8')),
+  );
 };
 
 test('there are replies to draw', () => {

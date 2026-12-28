@@ -4,10 +4,10 @@ Image
 Object
 Drag the blue object along the axis. Rays: parallel → through F′, straight through the centre, and through F → parallel.
 Focal length f
-：10
+10
 cm
 Object height
-：6
+6
 cm
 Reset
 Object distance

@@ -4,7 +4,7 @@ Revenue (thousand USD)
 Return rate
 Profit (thousand USD)
 Department A
-1200
+1,200
 0.8%
 36
 Department B
@@ -12,11 +12,12 @@ Department B
 1.2%
 28
 Department C
-1530
+1,530
 0.6%
 45
 Department D
 760
 1.5%
 19
+thousand USD
 这是一个图表，图表类型是柱状图，表示Profit。其数据是——Department A的数据是36，Department B的数据是28，Department C的数据是45，Department D的数据是19。

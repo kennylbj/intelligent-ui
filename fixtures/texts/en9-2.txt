@@ -1,12 +1,12 @@
 Budget allocation
 Training
-：300000
+300,000
 USD
 Equipment
-：400000
+400,000
 USD
 Travel
-：200000
+200,000
 USD
 Summary
 Total budget

@@ -126,7 +126,7 @@ const texts = (hidden: boolean, chosen = true): string[] => {
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement as HTMLElement;
     if (parent.closest('[aria-hidden="true"]')) continue;
-    if (!chosen && parent.closest('.ant-select')) continue;
+    if (!chosen && parent.closest('.ant-select, .ant-segmented')) continue;
     if (hidden || parent.checkVisibility()) all.push(node.nodeValue ?? '');
   }
   return all;

@@ -32,7 +32,7 @@ for (const sign of ['new Worker', 'WebAssembly', 'data-intelligent-ui']) {
   if (all.text.includes(sign)) throw new Error(`the sandbox got in: ${sign}`);
 }
 
-if (!one.antd.has('statistic')) throw new Error('Stat is missing');
+if (!one.text.includes('iui-stat')) throw new Error('Stat is missing');
 for (const other of ['table', 'select', 'tabs', 'input-number']) {
   if (one.antd.has(other)) throw new Error(`Stat brings along ${other}`);
 }

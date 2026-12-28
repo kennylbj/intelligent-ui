@@ -1,7 +1,8 @@
 Leave request
 Type of leave
 Annual leave
-[]
+Personal leave
+Sick leave
 Number of days
 [1]
 days

@@ -376,26 +376,32 @@ test('a large value is looked up in time', async ({ sandbox }) => {
   await expect(sandbox.ui.locator('.ant-select')).toHaveCount(1);
 });
 
-// A pie draws its names around it if there is room, and else below it. If that
-// made it lower, the scroll bar of the page could go, the names move back, the
-// scroll bar return, and so on.
-test('a pie is not lower with its names below', async ({ sandbox }) => {
-  const heightOf = async (name: string) => {
+// With less room, names move below a pie, and take more lines beside bars. If
+// that made a chart lower, the scroll bar of the page could go, the names move
+// back, the scroll bar return, and so on.
+for (const type of ['pie', 'bar']) {
+  test(`a ${type} is not lower with less room`, async ({ sandbox }) => {
+    const name = 'a name of many words '.repeat(3);
     await sandbox.show(
       app(
-        `<Chart type="pie" x="a" y="b" data={[{ a: '${name}', b: 1 }, { a: 'x', b: 2 }]} />`,
+        `<Chart type="${type}" x="a" y="b" data={[{ a: '${name}', b: 1 }, { a: 'x', b: 2 }]} />`,
       ),
     );
     await expect(sandbox.ui.locator('canvas')).toHaveCount(1);
-    await sandbox.page.waitForTimeout(200);
-    return sandbox.ui.evaluate((ui) => ui.getBoundingClientRect().height);
-  };
-  const around = await heightOf('short');
-  await expect(sandbox.ui).toHaveText('');
-  const below = await heightOf('W'.repeat(40));
-  await expect(sandbox.ui).toContainText('WWW');
-  expect(below).toBeGreaterThanOrEqual(around);
-});
+    const heights: number[] = [];
+    for (const width of [900, 600, 400, 280]) {
+      await sandbox.page.evaluate((pixels) => {
+        const root = document.getElementById('root') as HTMLElement;
+        root.style.setProperty('width', `${pixels}px`, 'important');
+      }, width);
+      await sandbox.page.waitForTimeout(150);
+      const box = await sandbox.ui.boundingBox();
+      heights.push(box?.height ?? 0);
+    }
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    expect(heights[3]).toBeGreaterThan(heights[0] as number);
+  });
+}
 
 test.describe('charts in a wide table', () => {
   const chart = `<Chart type="line" x="a" y={['b']} data={[{ a: 'x', b: 1 }]} />`;
