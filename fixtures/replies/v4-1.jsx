@@ -1,16 +1,16 @@
 export default function App() {
   const [unit, setUnit] = useState('万元');
-  const deposits = 523000;
-  const loans = 418000;
+  const incomes = 523000;
+  const spents = 418000;
   const divisor = unit === '亿元' ? 10000 : 1;
   const digits = unit === '亿元' ? 2 : 0;
   const fmt = (v) =>
     (v / divisor).toLocaleString('zh-CN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
   const rows = [
-    { item: '存款', value: fmt(deposits) },
-    { item: '贷款', value: fmt(loans) },
-    { item: '存贷差（存款−贷款）', value: fmt(deposits - loans) },
+    { item: '收入', value: fmt(incomes) },
+    { item: '支出', value: fmt(spents) },
+    { item: '收支差（收入−支出）', value: fmt(incomes - spents) },
   ];
 
   return (
@@ -25,10 +25,10 @@ export default function App() {
         onChange={setUnit}
       />
       <Stack direction="row">
-        <Stat label="存款" value={fmt(deposits)} unit={unit} />
-        <Stat label="贷款" value={fmt(loans)} unit={unit} />
-        <Stat label="存贷差" value={fmt(deposits - loans)} unit={unit} tone="success" />
-        <Stat label="存贷比" value={(loans / deposits * 100).toFixed(2)} unit="%" />
+        <Stat label="收入" value={fmt(incomes)} unit={unit} />
+        <Stat label="支出" value={fmt(spents)} unit={unit} />
+        <Stat label="收支差" value={fmt(incomes - spents)} unit={unit} tone="success" />
+        <Stat label="收支比" value={(spents / incomes * 100).toFixed(2)} unit="%" />
       </Stack>
       <Section title="对照明细">
         <Table
@@ -42,8 +42,8 @@ export default function App() {
       <Chart
         type="bar"
         data={[
-          { name: '存款', amount: deposits / divisor },
-          { name: '贷款', amount: loans / divisor },
+          { name: '收入', amount: incomes / divisor },
+          { name: '支出', amount: spents / divisor },
         ]}
         x="name"
         y={['amount']}

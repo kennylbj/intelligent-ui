@@ -1,69 +1,75 @@
 export default function App() {
   const [step, setStep] = useState(0);
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState(100);
-  const [guarantee, setGuarantee] = useState('信用');
-
-  const points = {
-    '信用': '重点核查企业征信记录、历史履约情况、上下游结算与现金流，确认无不良欠息',
-    '保证': '重点核查保证人资质、净资产、代偿能力及关联担保情况',
-    '抵押': '重点核查抵押物权属、抵押率与评估价值、变现能力与处置难度'
-  };
-
-  const draft = `请为「${name || '（未填写企业名称）'}」起草贷前调查提纲：\n`
-    + `申请金额 ${amount} 万元，担保方式：${guarantee}。\n`
-    + `${points[guarantee]}。\n`
-    + '提纲请按企业基本情况、经营与财务、融资与负债、担保情况、风险提示、调查结论六部分列出。';
+  const [company, setCompany] = useState('');
+  const [amount, setAmount] = useState(50);
+  const [pay, setPay] = useState('预付');
+  const [err, setErr] = useState('');
 
   const steps = [
-    { title: '基本信息', description: '企业名称与申请金额' },
-    { title: '担保方式', description: '信用、保证、抵押' },
+    { title: '客户信息', description: '企业名称与合同金额' },
+    { title: '付款方式', description: '选择结算方式' },
     { title: '汇总确认', description: '核对并起草提纲' }
   ];
+
+  const payOptions = [
+    { value: '预付', label: '预付' },
+    { value: '分期', label: '分期' },
+    { value: '到付', label: '到付' }
+  ];
+
+  const next = () => {
+    if (step === 0) {
+      if (company.trim() === '') { setErr('请填写企业名称'); return; }
+      if (amount <= 0) { setErr('合同金额需大于 0'); return; }
+    }
+    setErr('');
+    setStep(step + 1);
+  };
+
+  const prev = () => { setErr(''); setStep(step - 1); };
 
   return (
     <Stack>
       <Steps items={steps} current={step} />
 
-      <Section title={steps[step].title}>
-        {step === 0 && (
-          <Stack>
-            <TextInput label="企业名称" value={name} placeholder="如：某某科技有限公司" onChange={setName} />
-            <NumberInput label="申请金额" value={amount} min={1} step={10} unit="万元" onChange={setAmount} />
-            {!name.trim() && <Note tone="warning" text="企业名称尚未填写，可先填写后再进入下一步。" />}
-          </Stack>
-        )}
+      {step === 0 && (
+        <Section title="第一步：客户信息">
+          <TextInput label="企业名称" value={company} placeholder="例如：华东精密机械有限公司" onChange={setCompany} />
+          <NumberInput label="合同金额" value={amount} min={0} step={10} unit="万元" onChange={setAmount} />
+        </Section>
+      )}
 
-        {step === 1 && (
-          <Stack>
-            <Select
-              label="担保方式"
-              value={guarantee}
-              onChange={setGuarantee}
-              options={[
-                { value: '信用', label: '信用' },
-                { value: '保证', label: '保证' },
-                { value: '抵押', label: '抵押' }
-              ]}
-            />
-            <Text content={points[guarantee]} />
-          </Stack>
-        )}
+      {step === 1 && (
+        <Section title="第二步：付款方式">
+          <Select label="付款方式" value={pay} options={payOptions} onChange={setPay} />
+          <Text content={`当前选择：${pay}`} muted />
+        </Section>
+      )}
 
+      {step === 2 && (
+        <Section title="第三步：汇总">
+          <Stat label="企业名称" value={company} />
+          <Stat label="合同金额" value={amount} unit="万元" />
+          <Stat label="付款方式" value={pay} />
+          <Note
+            tone="info"
+            text={`拜访对象：${company}；合同金额 ${amount} 万元；付款方式 ${pay}。`}
+          />
+        </Section>
+      )}
+
+      {err !== '' && <Note tone="error" text={err} />}
+
+      <Stack row>
+        {step > 0 && <Button label="上一步" onClick={prev} />}
+        {step < 2 && <Button label="下一步" primary onClick={next} />}
         {step === 2 && (
-          <Stack>
-            <Stat label="申请金额" value={amount} unit="万元" />
-            <Text content={`企业名称：${name || '（未填写）'}`} />
-            <Text content={`担保方式：${guarantee}`} />
-            <Text content={points[guarantee]} muted />
-            <Button label="起草调查提纲" primary onClick={() => ask(draft)} />
-          </Stack>
+          <Button
+            label="起草拜访提纲"
+            primary
+            onClick={() => ask(`请为 ${company} 起草一份客户拜访提纲，合同金额 ${amount} 万元，付款方式为${pay}。`)}
+          />
         )}
-      </Section>
-
-      <Stack direction="row">
-        {step > 0 && <Button label="上一步" onClick={() => setStep(step - 1)} />}
-        {step < 2 && <Button label="下一步" primary onClick={() => setStep(step + 1)} />}
       </Stack>
     </Stack>
   );

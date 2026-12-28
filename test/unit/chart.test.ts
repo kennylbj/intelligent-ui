@@ -41,6 +41,8 @@ const LOOK: ChartTheme = {
   quiet: '#888888',
   line: '#eeeeee',
   font: 'Arial',
+  others: 'Other',
+  gap: () => ' ',
 };
 const measure = (text: string) => 10 * text.length;
 
@@ -93,7 +95,7 @@ test('a pie adds up its smallest slices', () => {
     'n5',
     'n6',
     'n8',
-    '\u5176\u4ed6',
+    'Other',
   ]);
   expect(all?.at(-1)?.name).toMatch(/ 8%$/);
 });

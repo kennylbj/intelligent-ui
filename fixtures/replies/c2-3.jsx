@@ -24,10 +24,10 @@ export default function App() {
 
   return (
     <Stack>
-      <Section title="存款参数">
+      <Section title="计息参数">
         <Slider label="本金" value={principal} onChange={setPrincipal} min={10000} max={2000000} step={10000} unit="元" />
         <Slider label="年利率" value={rate} onChange={setRate} min={0.1} max={5} step={0.05} unit="%" />
-        <NumberInput label="存款年限" value={years} onChange={setYears} min={1} max={30} step={1} unit="年" />
+        <NumberInput label="计息年限" value={years} onChange={setYears} min={1} max={30} step={1} unit="年" />
       </Section>
 
       <Section title="试算结果">

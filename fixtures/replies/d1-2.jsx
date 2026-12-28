@@ -12,7 +12,7 @@ export default function App() {
   const adds = data.slice(1);
   return (
     <Stack>
-      <Section title="贷款余额趋势（亿元）">
+      <Section title="销售额趋势（亿元）">
         <Chart type="line" data={data} x="month" y={['balance']} unit="亿元" />
       </Section>
       <Stack row>

@@ -1,15 +1,15 @@
 export default function App() {
   const [unit, setUnit] = useState('万元');
   const rate = unit === '万元' ? 1 : 10000;
-  const deposit = 523000 / rate;
-  const loan = 418000 / rate;
+  const income = 523000 / rate;
+  const spent = 418000 / rate;
   const rows = [
-    { name: '存款', amount: deposit },
-    { name: '贷款', amount: loan },
+    { name: '收入', amount: income },
+    { name: '支出', amount: spent },
   ];
   return (
     <Stack>
-      <Section title="存贷款余额">
+      <Section title="收支金额">
         <Select
           label="单位"
           value={unit}
@@ -20,13 +20,13 @@ export default function App() {
           onChange={setUnit}
         />
         <Stack row>
-          <Stat label="存款余额" value={deposit} unit={unit} />
-          <Stat label="贷款余额" value={loan} unit={unit} />
-          <Stat label="存贷比" value={(418000 / 523000 * 100).toFixed(2)} unit="%" />
+          <Stat label="收入" value={income} unit={unit} />
+          <Stat label="支出" value={spent} unit={unit} />
+          <Stat label="收支比" value={(418000 / 523000 * 100).toFixed(2)} unit="%" />
         </Stack>
-        <Note text={`当前按 ${unit} 显示：存款 ${deposit} ${unit}，贷款 ${loan} ${unit}。`} tone="info" />
+        <Note text={`当前按 ${unit} 显示：收入 ${income} ${unit}，支出 ${spent} ${unit}。`} tone="info" />
       </Section>
-      <Section title="存贷款对比">
+      <Section title="收支对比">
         <Chart type="bar" data={rows} x="name" y={['amount']} unit={unit} />
       </Section>
       <Table

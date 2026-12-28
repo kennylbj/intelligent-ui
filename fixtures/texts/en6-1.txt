@@ -1,0 +1,29 @@
+Department
+All departments
+[]
+Contracts
+6
+Total value
+561,000
+USD
+Contract
+Department
+Amount (USD)
+Office chairs
+Administration
+12000
+CRM upgrade
+Sales
+85000
+Server room
+IT
+260000
+Cleaning
+Administration
+64000
+Ad campaign
+Sales
+42000
+Network switches
+IT
+98000

@@ -10,8 +10,8 @@ import {
   type Measure,
   readChart,
 } from '../chartOption.js';
-import { text } from '../locale/zh/text.js';
 import { type Props, toList } from '../read.js';
+import { useReader } from '../useReader.js';
 import { Cut, useBlockStyle } from './layout.js';
 
 const HEIGHT = 260;
@@ -69,6 +69,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   const [width, setWidth] = useState(0);
   const [isMissing, setMissing] = useState(false);
   const { token } = theme.useToken();
+  const { words } = useReader();
   const look = useMemo<ChartTheme>(
     () => ({
       dark: isDark(token.colorBgContainer),
@@ -77,8 +78,10 @@ const Plot = ({ chart }: { chart: ChartData }) => {
       quiet: token.colorTextSecondary,
       line: token.colorBorderSecondary,
       font: token.fontFamily,
+      others: words.others,
+      gap: words.gap,
     }),
-    [token],
+    [token, words],
   );
   const measure = useMemo(() => measureIn(look.font), [look.font]);
   const legend = legendOf(chart, look, width, measure);
@@ -98,7 +101,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
     const start = (echarts: typeof import('echarts')) => {
       if (gone) return;
       made = echarts.init(element, null, {
-        locale: 'ZH',
+        locale: words.charts,
         width: element.clientWidth ? undefined : 1,
       });
       setPlot(made);
@@ -112,8 +115,9 @@ const Plot = ({ chart }: { chart: ChartData }) => {
       gone = true;
       observer.disconnect();
       made?.dispose();
+      setPlot(null);
     };
-  }, []);
+  }, [words]);
 
   // The same data arrives as new objects with every drawing.
   const data = JSON.stringify(chart);
@@ -125,7 +129,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   }, [plot, data, width, height, look, measure]);
 
   const style = useBlockStyle();
-  if (isMissing) return <Nothing why={text.noChart} />;
+  if (isMissing) return <Nothing why={words.noChart} />;
   return (
     // Never lower than without the names below it: that would take away the
     // scroll bar of the page, which gives a pie the room for names around it.

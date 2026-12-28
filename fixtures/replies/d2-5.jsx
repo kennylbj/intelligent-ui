@@ -1,23 +1,23 @@
 export default function App() {
   const rows = [
-    { name: '甲支行', balance: 1200, npl: '0.8%', profit: 36 },
-    { name: '乙支行', balance: 980, npl: '1.2%', profit: 28 },
-    { name: '丙支行', balance: 1530, npl: '0.6%', profit: 45 },
+    { name: '部门A', balance: 1200, ret: '0.8%', profit: 36 },
+    { name: '部门B', balance: 980, ret: '1.2%', profit: 28 },
+    { name: '部门C', balance: 1530, ret: '0.6%', profit: 45 },
   ];
   const tableRows = rows.map(r => ({
-    支行: r.name,
-    '余额（亿元）': r.balance,
-    不良率: r.npl,
+    部门: r.name,
+    '收入（亿元）': r.balance,
+    退货率: r.ret,
     '利润（亿元）': r.profit,
   }));
   return (
     <Stack>
-      <Section title="三支行指标对比">
+      <Section title="三部门指标对比">
         <Table
           columns={[
-            { key: '支行', title: '支行' },
-            { key: '余额（亿元）', title: '余额（亿元）' },
-            { key: '不良率', title: '不良率' },
+            { key: '部门', title: '部门' },
+            { key: '收入（亿元）', title: '收入（亿元）' },
+            { key: '退货率', title: '退货率' },
             { key: '利润（亿元）', title: '利润（亿元）' },
           ]}
           rows={tableRows}

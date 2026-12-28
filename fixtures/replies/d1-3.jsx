@@ -11,7 +11,7 @@ export default function App() {
   const last = data[data.length - 1].余额;
   return (
     <Stack>
-      <Section title="2026 年 1–6 月贷款余额">
+      <Section title="2026 年 1–6 月销售额">
         <Chart type="line" data={data} x="月份" y={['余额']} unit="亿元" />
         <Stat label="半年净增" value={last - first} unit="亿元" />
         <Stat label="累计增幅" value={((last - first) / first * 100).toFixed(2)} unit="%" tone="success" />

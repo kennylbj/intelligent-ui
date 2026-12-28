@@ -1,7 +1,7 @@
 export default function App() {
   const data = [
     { name: '办公', value: 120 },
-    { name: '信贷', value: 340 },
+    { name: '市场', value: 340 },
     { name: '科技', value: 260 },
     { name: '后勤', value: 80 },
   ];

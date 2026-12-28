@@ -1,12 +1,12 @@
 export default function App() {
   const q1 = [
     { dept: '办公', amount: 30 },
-    { dept: '信贷', amount: 55 },
+    { dept: '市场', amount: 55 },
     { dept: '科技', amount: 42 },
   ];
   const q2 = [
     { dept: '办公', amount: 28 },
-    { dept: '信贷', amount: 61 },
+    { dept: '市场', amount: 61 },
     { dept: '科技', amount: 47 },
   ];
   const sum = rows => rows.reduce((a, b) => a + b.amount, 0);

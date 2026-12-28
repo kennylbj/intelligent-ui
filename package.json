@@ -87,7 +87,7 @@
         "default": "./dist/cjs/guide/index.js"
       }
     },
-    "./guide.zh.md": "./dist/guide.zh.md",
+    "./guide.md": "./dist/guide.md",
     "./worker.js": "./dist/worker.js",
     "./package.json": "./package.json"
   },

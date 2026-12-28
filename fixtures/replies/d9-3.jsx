@@ -2,7 +2,7 @@ export default function App() {
   const items = [
     { name: '系统升级', status: '进行中' },
     { name: '制度修订', status: '已完成' },
-    { name: '网点检查', status: '已超期' },
+    { name: '门店检查', status: '已超期' },
     { name: '数据治理', status: '进行中' },
     { name: '培训计划', status: '未开始' },
   ];
@@ -59,7 +59,7 @@ export default function App() {
 
       <Note
         tone="warning"
-        text="「网点检查」已超期，建议立即催办并明确新的完成时限；「培训计划」尚未启动，需尽快排期。"
+        text="「门店检查」已超期，建议立即催办并明确新的完成时限；「培训计划」尚未启动，需尽快排期。"
       />
     </Stack>
   );

@@ -5,9 +5,10 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
+import { CJK } from '../scripts/cjk.mjs';
 import { serve } from '../scripts/serve.mjs';
 import { judge } from './judge.mjs';
-import { requests } from './requests/zh.mjs';
+import { requests } from './requests/index.mjs';
 
 const PASS = 0.95;
 /** Milliseconds for one reply. A reply may hang its page on purpose. */
@@ -77,18 +78,25 @@ for (const name of names) {
     path.join(folder, 'scores.json'),
     `${JSON.stringify(results, null, 2)}\n`,
   );
-  const count = (ui) => {
-    const all = results.filter(({ id }) => byId.get(id).ui === ui);
+  const count = (ui, isIn = () => true) => {
+    const all = results
+      .map(({ id, faults }) => ({ ...byId.get(id), faults }))
+      .filter((result) => result.ui === ui && isIn(result));
     return [all.filter(({ faults }) => faults.length === 0).length, all.length];
   };
   const [uis, uiCount] = count(true);
   const [plain, plainCount] = count(false);
+  const isChinese = ({ ask }) => CJK.test(ask);
+  const each = [
+    ['Chinese', isChinese],
+    ['English', (result) => !isChinese(result)],
+  ].map(([language, isIn]) => `${language} ${count(true, isIn).join('/')}`);
   const middle = (key) =>
     results.map((result) => result[key]).sort((a, b) => a - b)[
       results.length >> 1
     ];
   console.log(
-    `${name}: UI ${uis}/${uiCount}, text only ${plain}/${plainCount}` +
+    `${name}: UI ${uis}/${uiCount} (${each.join(', ')}), text only ${plain}/${plainCount}` +
       `, median ${middle('ms')} ms and ${middle('tokens')} tokens` +
       (missing > 0 ? `, ${missing} replies missing` : ''),
   );

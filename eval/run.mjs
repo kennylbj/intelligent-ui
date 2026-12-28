@@ -15,7 +15,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { requests } from './requests/zh.mjs';
+import { requests } from './requests/index.mjs';
 
 const { EVAL_URL, EVAL_MODEL, EVAL_BODY, EVAL_PROMPT, EVAL_JOBS } = process.env;
 // A line break at the end of a key would end up in an error message.
@@ -36,7 +36,7 @@ const TRIES = 3;
 const TIMEOUT = 180_000;
 
 const guide = readFileSync(
-  path.resolve(import.meta.dirname, '../dist/guide.zh.md'),
+  path.resolve(import.meta.dirname, '../dist/guide.md'),
   'utf8',
 );
 const system = EVAL_PROMPT

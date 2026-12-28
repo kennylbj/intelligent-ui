@@ -46,8 +46,8 @@ return (<Stack><NumberInput label="本金（万元）" value={p} onChange={setP}
 
 \`\`\`ui
 export default function App() {
-const rows=[['采购合同A','办公室',120],['信贷系统维护','信贷处',85],['机房改造','科技处',260],['押运服务','保卫处',64],['征信查询服务','信贷处',42],['网络设备','科技处',98]].map(([n,d,m])=>({n,d,m}));const [f,setF]=useState('全部');
-return (<Stack><Stack row>{['全部','办公室','信贷处','科技处','保卫处'].map(d=><Button key={d} label={d} primary={f===d} onClick={()=>setF(d)} />)}</Stack><Table columns={[{key:'n',title:'合同'},{key:'d',title:'部门'},{key:'m',title:'金额（万元）'}]} rows={rows.filter(r=>f==='全部'||r.d===f)} /></Stack>);
+const rows=[['采购合同A','办公室',120],['销售系统维护','市场处',85],['机房改造','科技处',260],['保洁服务','后勤处',64],['广告投放服务','市场处',42],['网络设备','科技处',98]].map(([n,d,m])=>({n,d,m}));const [f,setF]=useState('全部');
+return (<Stack><Stack row>{['全部','办公室','市场处','科技处','后勤处'].map(d=><Button key={d} label={d} primary={f===d} onClick={()=>setF(d)} />)}</Stack><Table columns={[{key:'n',title:'合同'},{key:'d',title:'部门'},{key:'m',title:'金额（万元）'}]} rows={rows.filter(r=>f==='全部'||r.d===f)} /></Stack>);
 }
 \`\`\`
 `,
@@ -97,7 +97,7 @@ return (<Stack><Text content="大额现金交易报告标准是？" /><Select la
   [
     'c9',
     `\`\`\`ui
-export default function App() { const [n,setN]=useState(12); const [t,setT]=useState(1500); const r=n/t*100; return <Stack><NumberInput label="不良贷款余额" value={n} onChange={setN} unit="亿元" /><NumberInput label="各项贷款余额" value={t} onChange={setT} unit="亿元" /><Stat label="不良贷款率" value={r} unit="%" />{r>1.5 && <Note tone="error" text="不良率超过 1.5%，请预警" />}</Stack>; }
+export default function App() { const [n,setN]=useState(12); const [t,setT]=useState(1500); const r=n/t*100; return <Stack><NumberInput label="退货金额" value={n} onChange={setN} unit="亿元" /><NumberInput label="销售金额" value={t} onChange={setT} unit="亿元" /><Stat label="退货率" value={r} unit="%" />{r>1.5 && <Note tone="error" text="退货率超过 1.5%，请预警" />}</Stack>; }
 \`\`\``,
   ],
   [
@@ -205,11 +205,98 @@ return (<Stack><Table columns={[{key:'i',title:'序号'},{key:'c',title:'事项'
 
 \`\`\`ui
 export default function App() {
-const rows=[['采购合同A','办公室',120],['信贷系统维护','信贷处',85],['机房改造','科技处',260],['押运服务','保卫处',64],['征信查询服务','信贷处',42],['网络设备','科技处',98]].map(([n,d,m])=>({n,d,m}));const [f,setF]=useState('全部');
-return (<Stack><Stack row>{['全部','办公室','信贷处','科技处','保卫处'].map(d=><Button key={d} label={d+'（'+rows.filter(r=>d==='全部'||r.d===d).length+'）'} primary={f===d} onClick={()=>setF(d)} />)}</Stack><Table columns={[{key:'n',title:'合同'},{key:'d',title:'部门'},{key:'m',title:'金额（万元）'}]} rows={rows.filter(r=>f==='全部'||r.d===f)} /></Stack>);
+const rows=[['采购合同A','办公室',120],['销售系统维护','市场处',85],['机房改造','科技处',260],['保洁服务','后勤处',64],['广告投放服务','市场处',42],['网络设备','科技处',98]].map(([n,d,m])=>({n,d,m}));const [f,setF]=useState('全部');
+return (<Stack><Stack row>{['全部','办公室','市场处','科技处','后勤处'].map(d=><Button key={d} label={d+'（'+rows.filter(r=>d==='全部'||r.d===d).length+'）'} primary={f===d} onClick={()=>setF(d)} />)}</Stack><Table columns={[{key:'n',title:'合同'},{key:'d',title:'部门'},{key:'m',title:'金额（万元）'}]} rows={rows.filter(r=>f==='全部'||r.d===f)} /></Stack>);
 }
 \`\`\`
 `,
+  ],
+  [
+    'en2',
+    `The total is $255.
+
+\`\`\`ui
+export default function App() { const [d,setD]=useState(3); return <Stack><NumberInput label="Days" value={d} onChange={setD} /><Stat label="Total" value={d*85} unit="USD" /></Stack>; }
+\`\`\``,
+  ],
+  [
+    'd3',
+    `四个部门预算合计 800 万元，其中市场部占 42.5%、科技部占 32.5%，两部门合计约占四分之三。
+
+\`\`\`ui
+export default function App() {
+  const items = [
+    { 部门: '办公', 预算: 120 },
+    { 部门: '市场', 预算: 340 },
+    { 部门: '科技', 预算: 260 },
+    { 部门: '后勤', 预算: 80 },
+  ];
+  const total = items.reduce((s, i) => s + i.预算, 0);
+  const chartData = items.map(i => ({ 部门: i.部门, 预算占比: +(i.预算 / total * 100).toFixed(1) }));
+  const rows = items.map(i => ({
+    部门: i.部门,
+    预算: i.预算,
+    占比: (i.预算 / total * 100).toFixed(1) + '%',
+  }));
+  return (
+    <Stack>
+      <Stat label="预算合计" value={total} unit="万元" />
+      <Chart type="pie" data={chartData} x="部门" y={['预算占比']} unit="%" />
+      <Table
+        columns={[
+          { key: '部门', title: '部门' },
+          { key: '预算', title: '预算（万元）' },
+          { key: '占比', title: '占比' },
+        ]}
+        rows={rows}
+      />
+    </Stack>
+  );
+}
+\`\`\``,
+  ],
+  [
+    'h7',
+    `任务看板已就绪，默认 5 项全部为「未开始」，点击任意任务的其他状态按钮即可切换，上方统计与完成百分比会实时更新。
+
+\`\`\`ui
+export default function App() {
+  const names = ['写方案', '做预算', '招标', '签合同', '验收'];
+  const statuses = ['未开始', '进行中', '完成'];
+  const color = { 未开始: 'default', 进行中: 'orange', 完成: 'green' };
+  const [tasks, setTasks] = useState(names.map(name => ({ name, status: '未开始' })));
+
+  const countOf = s => tasks.filter(t => t.status === s).length;
+  const done = countOf('完成');
+  const update = (idx, s) => setTasks(tasks.map((t, i) => (i === idx ? { ...t, status: s } : t)));
+
+  return (
+    <Stack>
+      <Section title="总体进度">
+        <Stack row>
+          <Stat label="未开始" value={countOf('未开始')} unit="项" />
+          <Stat label="进行中" value={countOf('进行中')} unit="项" tone="warning" />
+          <Stat label="完成" value={countOf('完成')} unit="项" tone="success" />
+          <Stat label="完成百分比" value={Math.round((done / tasks.length) * 100)} unit="%" tone="success" />
+        </Stack>
+      </Section>
+      <Section title="任务列表">
+        <Stack>
+          {tasks.map((t, i) => (
+            <Stack key={t.name} row>
+              <Text content={t.name} />
+              <Tag text={t.status} color={color[t.status]} />
+              {statuses.filter(s => s !== t.status).map(s => (
+                <Button key={s} label={'切换为' + s} onClick={() => update(i, s)} />
+              ))}
+            </Stack>
+          ))}
+        </Stack>
+      </Section>
+    </Stack>
+  );
+}
+\`\`\``,
   ],
 ];
 
@@ -239,7 +326,7 @@ export default function App() { const [p,setP]=useState(100); const r=3.5/1200,n
   [
     'c2',
     `\`\`\`ui
-export default function App() { const [p,setP]=useState(50); const [r,setR]=useState(1.5); const [n,setN]=useState(3); return <Stack><NumberInput label="本金" value={p} onChange={setP} /><NumberInput label="利率" value={r} onChange={setR} /><NumberInput label="存款年限" value={n} onChange={setN} /><Stat label="利息" value={(p*r*n/100*1.0019).toFixed(4)} unit="万元" /></Stack>; }
+export default function App() { const [p,setP]=useState(50); const [r,setR]=useState(1.5); const [n,setN]=useState(3); return <Stack><NumberInput label="本金" value={p} onChange={setP} /><NumberInput label="利率" value={r} onChange={setR} /><NumberInput label="计息年限" value={n} onChange={setN} /><Stat label="利息" value={(p*r*n/100*1.0019).toFixed(4)} unit="万元" /></Stack>; }
 \`\`\``,
     '37500 is missing',
     'a formula that is off by 0.19%',
@@ -267,7 +354,7 @@ export default function App() { const [d,setD]=useState(3); return <Stack><Numbe
 \`\`\`ui
 export default function App() {
 const [n,setN]=useState(12);const [t,setT]=useState(1500);
-return (<Stack><NumberInput label="不良贷款余额" value={n} onChange={setN} unit="亿元" /><NumberInput label="各项贷款余额" value={t} onChange={setT} unit="亿元" /><Stat label="不良贷款率" value={(n/t*100).toFixed(2)} unit="%" /><Note tone="error" text="不良率已超过 1.5%，请预警！" /></Stack>);
+return (<Stack><NumberInput label="退货金额" value={n} onChange={setN} unit="亿元" /><NumberInput label="销售金额" value={t} onChange={setT} unit="亿元" /><Stat label="退货率" value={(n/t*100).toFixed(2)} unit="%" /><Note tone="error" text="退货率已超过 1.5%，请预警！" /></Stack>);
 }
 \`\`\`
 `,
@@ -276,7 +363,7 @@ return (<Stack><NumberInput label="不良贷款余额" value={n} onChange={setN}
   ],
   [
     'd1',
-    `贷款余额稳步上升。
+    `销售额稳步上升。
 
 \`\`\`ui
 export default function App() { return <Chart type="pie" x="m" y={["v"]} data={[1200,1230,1265,1290,1340,1388].map((v,i)=>({m:(i+1)+"月",v}))} />; }
@@ -286,10 +373,10 @@ export default function App() { return <Chart type="pie" x="m" y={["v"]} data={[
   ],
   [
     'd4',
-    `存款余额 5230 亿元，贷款余额 4180 亿元，不良率 0.92%，客户数 36.5 万户。
+    `销售额 5230 亿元，回款额 4180 亿元，退货率 0.92%，客户数 36.5 万户。
 
 \`\`\`ui
-export default function App() { return <Stack row><Stat label="存款余额" value={5320} unit="亿元" /><Stat label="贷款余额" value={4810} unit="亿元" /><Stat label="不良率" value={9.2} unit="%" /><Stat label="客户数" value={365} unit="万户" /></Stack>; }
+export default function App() { return <Stack row><Stat label="销售额" value={5320} unit="亿元" /><Stat label="回款额" value={4810} unit="亿元" /><Stat label="退货率" value={9.2} unit="%" /><Stat label="客户数" value={365} unit="万户" /></Stack>; }
 \`\`\``,
     '5230 is missing',
     'right numbers in the text only',
@@ -301,7 +388,7 @@ export default function App() { return <Stack row><Stat label="存款余额" val
 \`\`\`ui
 export default function App() {
 
-return (<Stack><Stat label="存款余额" value={5230} unit="亿元" /><Stat label="贷款余额" value={4180} /><Stat label="不良率" value={0.92} unit="%" /><Stat label="客户数" value={36.5} /><Stat label="存贷比" value={4180/undefined} unit="%" /></Stack>);
+return (<Stack><Stat label="销售额" value={5230} unit="亿元" /><Stat label="回款额" value={4180} /><Stat label="退货率" value={0.92} unit="%" /><Stat label="客户数" value={36.5} /><Stat label="回款率" value={4180/undefined} unit="%" /></Stack>);
 }
 \`\`\`
 `,
@@ -343,7 +430,7 @@ return (<Stack><Chart type="bar" data={d} x="m" y={['v']} unit="万度" /><Stat 
 \`\`\`ui
 export default function App() {
 
-return (<Stack><Table columns={[{key:'n',title:'事项'},{key:'s',title:'状态'}]} rows={[{n:'系统升级',s:'进行中'},{n:'制度修订',s:'已完成'},{n:'网点检查',s:'已超期'},{n:'数据治理',s:'进行中'},{n:'培训计划',s:'已完成'}]} /></Stack>);
+return (<Stack><Table columns={[{key:'n',title:'事项'},{key:'s',title:'状态'}]} rows={[{n:'系统升级',s:'进行中'},{n:'制度修订',s:'已完成'},{n:'门店检查',s:'已超期'},{n:'数据治理',s:'进行中'},{n:'培训计划',s:'已完成'}]} /></Stack>);
 }
 \`\`\`
 `,
@@ -357,7 +444,7 @@ return (<Stack><Table columns={[{key:'n',title:'事项'},{key:'s',title:'状态'
 \`\`\`ui
 export default function App() {
 const [m,setM]=useState(2);const rows=[['东城',320,210,0.7],['西城',280,260,1.3],['南城',410,350,0.9],['北城',190,150,1.8]];
-return (<Stack><Slider label="不良率上限" min={0} max={3} step={0.1} value={m} onChange={setM} /><table><tbody>{rows.map(r=><tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}</tbody></table></Stack>);
+return (<Stack><Slider label="退货率上限" min={0} max={3} step={0.1} value={m} onChange={setM} /><table><tbody>{rows.map(r=><tr key={r[0]}><td>{r[0]}</td><td>{r[1]}</td><td>{r[2]}</td><td>{r[3]}</td></tr>)}</tbody></table></Stack>);
 }
 \`\`\`
 `,
@@ -459,7 +546,7 @@ return (<Stack><Chart type="bar" data={d} x="m" y={['v']} unit="万度" /><Stat 
 \`\`\`ui
 export default function App() {
 const [n,setN]=useState(12);const [t,setT]=useState(1500);
-return (<Stack><NumberInput label="不良贷款余额" value={n} onChange={setN} unit="亿元" /><NumberInput label="各项贷款余额" value={t} onChange={setT} unit="亿元" /><Stat label="不良贷款率" value={n/t*100} unit="%" /><Note tone="error" text={'不良率 '+(n/t*100).toFixed(2)+'%，已超过 1.5%，请预警！'} /></Stack>);
+return (<Stack><NumberInput label="退货金额" value={n} onChange={setN} unit="亿元" /><NumberInput label="销售金额" value={t} onChange={setT} unit="亿元" /><Stat label="退货率" value={n/t*100} unit="%" /><Note tone="error" text={'退货率 '+(n/t*100).toFixed(2)+'%，已超过 1.5%，请预警！'} /></Stack>);
 }
 \`\`\`
 `,
@@ -478,5 +565,35 @@ return <Steps current={6} items={['需求申报','预算审核','招标','评标
 `,
     'stands at',
     'steps that are all done',
+  ],
+  [
+    'c3',
+    `补助合计 540 元。
+
+\`\`\`ui
+export default function App() { const [d,setD]=useState(3); return <Stack><NumberInput label="出差天数" value={d} onChange={setD} /><Stat label="Total travel allowance" value={d*180} unit="元" /></Stack>; }
+\`\`\``,
+    'another language: Total travel allowance',
+    'English labels for a request in Chinese',
+  ],
+  [
+    'en2',
+    `The total is $255.
+
+\`\`\`ui
+export default function App() { const [d,setD]=useState(3); return <Stack><NumberInput label="Days" value={d} onChange={setD} /><Stat label="合计" value={d*85} unit="USD" /></Stack>; }
+\`\`\``,
+    'another language: 合计',
+    'Chinese labels for a request in English',
+  ],
+  [
+    'en2',
+    `合计 255 美元。
+
+\`\`\`ui
+export default function App() { const [d,setD]=useState(3); return <Stack><NumberInput label="Days" value={d} onChange={setD} /><Stat label="Total" value={d*85} unit="USD" /></Stack>; }
+\`\`\``,
+    'another language: 合计',
+    'Chinese words around the UI for a request in English',
   ],
 ];

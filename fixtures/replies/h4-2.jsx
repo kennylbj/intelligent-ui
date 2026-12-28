@@ -1,23 +1,23 @@
 export default function App() {
-  const branches = [
-    { name: '东城', deposit: 320, loan: 210, npl: 0.7 },
-    { name: '西城', deposit: 280, loan: 260, npl: 1.3 },
-    { name: '南城', deposit: 410, loan: 350, npl: 0.9 },
-    { name: '北城', deposit: 190, loan: 150, npl: 1.8 },
+  const shops = [
+    { name: '东城', sales: 320, cost: 210, ret: 0.7 },
+    { name: '西城', sales: 280, cost: 260, ret: 1.3 },
+    { name: '南城', sales: 410, cost: 350, ret: 0.9 },
+    { name: '北城', sales: 190, cost: 150, ret: 1.8 },
   ];
-  const [sortField, setSortField] = useState('deposit');
+  const [sortField, setSortField] = useState('sales');
   const [limit, setLimit] = useState(2);
 
-  const filtered = branches.filter(b => b.npl <= limit).sort((a, b) => b[sortField] - a[sortField]);
-  const totalDeposit = filtered.reduce((s, b) => s + b.deposit, 0);
-  const totalLoan = filtered.reduce((s, b) => s + b.loan, 0);
-  const avgNpl = filtered.length ? filtered.reduce((s, b) => s + b.npl, 0) / filtered.length : 0;
+  const filtered = shops.filter(b => b.ret <= limit).sort((a, b) => b[sortField] - a[sortField]);
+  const totalSales = filtered.reduce((s, b) => s + b.sales, 0);
+  const totalCost = filtered.reduce((s, b) => s + b.cost, 0);
+  const avgRet = filtered.length ? filtered.reduce((s, b) => s + b.ret, 0) / filtered.length : 0;
 
   const rows = filtered.map(b => ({
-    网点: b.name,
-    存款: b.deposit,
-    贷款: b.loan,
-    不良率: b.npl,
+    门店: b.name,
+    销售额: b.sales,
+    成本: b.cost,
+    退货率: b.ret,
   }));
 
   return (
@@ -28,34 +28,34 @@ export default function App() {
           value={sortField}
           onChange={setSortField}
           options={[
-            { value: 'deposit', label: '存款' },
-            { value: 'loan', label: '贷款' },
-            { value: 'npl', label: '不良率' },
+            { value: 'sales', label: '销售额' },
+            { value: 'cost', label: '成本' },
+            { value: 'ret', label: '退货率' },
           ]}
         />
-        <Slider label="不良率上限" value={limit} onChange={setLimit} min={0.5} max={2} step={0.1} unit="%" />
+        <Slider label="退货率上限" value={limit} onChange={setLimit} min={0.5} max={2} step={0.1} unit="%" />
         <Note
-          text={filtered.length === branches.length
-            ? '当前上限已覆盖全部网点。'
-            : `已剔除不良率高于 ${limit.toFixed(1)}% 的网点。`}
+          text={filtered.length === shops.length
+            ? '当前上限已覆盖全部门店。'
+            : `已剔除退货率高于 ${limit.toFixed(1)}% 的门店。`}
           tone="info"
         />
       </Section>
 
       <Stack direction="row">
-        <Stat label="纳入网点数" value={filtered.length} unit="个" />
-        <Stat label="存款合计" value={totalDeposit} unit="亿元" />
-        <Stat label="贷款合计" value={totalLoan} unit="亿元" />
-        <Stat label="平均不良率" value={avgNpl.toFixed(2)} unit="%" tone={avgNpl >= 1.5 ? 'warning' : 'success'} />
+        <Stat label="纳入门店数" value={filtered.length} unit="个" />
+        <Stat label="销售额合计" value={totalSales} unit="亿元" />
+        <Stat label="成本合计" value={totalCost} unit="亿元" />
+        <Stat label="平均退货率" value={avgRet.toFixed(2)} unit="%" tone={avgRet >= 1.5 ? 'warning' : 'success'} />
       </Stack>
 
-      <Section title={`网点排名（按${{ deposit: '存款', loan: '贷款', npl: '不良率' }[sortField]}降序）`}>
+      <Section title={`门店排名（按${{ sales: '销售额', cost: '成本', ret: '退货率' }[sortField]}降序）`}>
         <Table
           columns={[
-            { key: '网点', title: '网点' },
-            { key: '存款', title: '存款（亿元）' },
-            { key: '贷款', title: '贷款（亿元）' },
-            { key: '不良率', title: '不良率（%）' },
+            { key: '门店', title: '门店' },
+            { key: '销售额', title: '销售额（亿元）' },
+            { key: '成本', title: '成本（亿元）' },
+            { key: '退货率', title: '退货率（%）' },
           ]}
           rows={rows}
         />
@@ -65,7 +65,7 @@ export default function App() {
         type="bar"
         data={filtered}
         x="name"
-        y={['deposit', 'loan']}
+        y={['sales', 'cost']}
         unit="亿元"
       />
     </Stack>

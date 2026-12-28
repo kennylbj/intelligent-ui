@@ -1,13 +1,14 @@
 import { defineSpec } from '../core/spec.js';
-import { about } from './locale/zh/about.js';
 
 /*
- * The component set as the model sees it. Saved chats contain code written
+ * The component set as the model sees it. The wording of `about` was tested
+ * with real models: see AGENTS.md before changing it. Saved chats contain code written
  * against it: add components and props, but never rename or remove any.
  */
 export const spec = /* @__PURE__ */ defineSpec({
   Stack: {
-    about: about.Stack,
+    about:
+      'Arranges its children, one below the other by default; row puts them side by side and wraps',
     props: {
       children: 'children',
       direction: '"column"|"row"?',
@@ -15,11 +16,11 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Section: {
-    about: about.Section,
+    about: 'A card with a title that keeps related content together',
     props: { title: 'string', children: 'children' },
   },
   Stat: {
-    about: about.Stat,
+    about: 'One key figure',
     props: {
       label: 'string',
       value: 'number|string',
@@ -28,26 +29,28 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Note: {
-    about: about.Note,
+    about: 'A hint or a conclusion',
     props: { text: 'string', tone: '"info"|"success"|"warning"|"error"?' },
   },
   Text: {
-    about: about.Text,
+    about: 'A piece of text',
     props: { content: 'string', muted: 'boolean?' },
   },
   Tag: {
-    about: about.Tag,
+    about: 'A status label',
     props: {
       text: 'string',
       color: '"green"|"red"|"orange"|"blue"|"default"?',
     },
   },
   Table: {
-    about: about.Table,
+    about:
+      'A table. rows is an array of objects, and the key of each column names a field of them',
     props: { columns: '{key,title}[]', rows: 'object[]' },
   },
   Chart: {
-    about: about.Chart,
+    about:
+      "A chart. data is an array of objects, x is the name of the category field, and y is an array of names of number fields, spelled exactly as in data. The legend shows these names, so name the fields in data in the user's language, as in the example",
     props: {
       type: '"bar"|"line"|"pie"',
       data: 'object[]',
@@ -57,21 +60,22 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Tabs: {
-    about: about.Tabs,
+    about: 'Tabs. Its children are TabItems',
     props: { children: 'children' },
     accepts: { value: 'bind:string?' },
   },
   TabItem: {
-    about: about.TabItem,
+    about: 'One tab',
     props: { label: 'string', children: 'children' },
     accepts: { value: 'string?' },
   },
   Steps: {
-    about: about.Steps,
+    about:
+      'Steps or a timeline. current is the step in progress, counted from 0',
     props: { items: '{title,description?}[]', current: 'number?' },
   },
   Slider: {
-    about: about.Slider,
+    about: 'A slider',
     props: {
       label: 'string',
       value: 'bind:number',
@@ -82,7 +86,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   NumberInput: {
-    about: about.NumberInput,
+    about: 'A number field',
     props: {
       label: 'string',
       value: 'bind:number',
@@ -93,7 +97,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Select: {
-    about: about.Select,
+    about: 'A drop-down list',
     props: {
       label: 'string',
       value: 'bind:string',
@@ -101,15 +105,15 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Switch: {
-    about: about.Switch,
+    about: 'A switch',
     props: { label: 'string', value: 'bind:boolean' },
   },
   Checkbox: {
-    about: about.Checkbox,
+    about: 'A checkbox',
     props: { label: 'string', value: 'bind:boolean' },
   },
   TextInput: {
-    about: about.TextInput,
+    about: 'A text field',
     props: {
       label: 'string',
       value: 'bind:string',
@@ -117,7 +121,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Button: {
-    about: about.Button,
+    about: 'A button',
     props: { label: 'string', onClick: 'action', primary: 'boolean?' },
   },
 });

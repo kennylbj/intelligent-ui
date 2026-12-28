@@ -1,65 +1,30 @@
 export default function App() {
-  const [ans, setAns] = useState("");
-
+  const [choice, setChoice] = useState('');
+  const answer = 'B';
   const options = [
-    { value: "", label: "请选择答案" },
-    { value: "A", label: "A. 非自然人客户账户间，当日累计人民币 180 万元划转" },
-    { value: "B", label: "B. 自然人客户境内账户间，当日累计人民币 50 万元划转" },
-    { value: "C", label: "C. 自然人客户跨境账户间，当日累计人民币 15 万元划转" },
-    { value: "D", label: "D. 当日现金收支累计人民币 3 万元" },
+    { value: 'A', label: 'A. 在页面里用 JavaScript 过滤掉引号等特殊字符' },
+    { value: 'B', label: 'B. 使用参数化查询（预编译语句）' },
+    { value: 'C', label: 'C. 把 select、drop 等关键字替换为空' },
+    { value: 'D', label: 'D. 只在前端限制输入框的长度' },
   ];
-
-  const reasons = {
-    A: "非自然人客户账户之间的划转，报告起点是人民币 200 万元（含），180 万元未达标准。",
-    C: "自然人客户跨境划转，报告起点是人民币 20 万元（含），15 万元未达标准。",
-    D: "现金收支的报告起点是人民币 5 万元（含），3 万元未达标准。",
-  };
-
-  const correct = ans === "B";
-
-  const standards = [
-    { type: "现金收支（缴存、支取、结售汇、兑换、汇款、票据解付等）", line: "人民币 5 万元（含）以上" },
-    { type: "非自然人客户账户之间的款项划转", line: "人民币 200 万元（含）以上" },
-    { type: "自然人客户境内账户之间的款项划转", line: "人民币 50 万元（含）以上" },
-    { type: "自然人客户跨境账户之间的款项划转", line: "人民币 20 万元（含）以上" },
-  ];
-
+  const correct = choice === answer;
   return (
     <Stack>
-      <Section title="题目">
-        <Text content="根据《金融机构大额交易和可疑交易报告管理办法》，下列交易中，金融机构应当作为大额交易报告的是：" />
-        <Select label="选择答案" value={ans} options={options} onChange={setAns} />
-      </Section>
-
-      {ans === "" && (
-        <Note text="请从下拉框中选择一个选项，选后立即给出判断和解析。" tone="info" />
-      )}
-
-      {ans !== "" && (
-        <Section title="判断与解析">
-          {correct ? (
-            <Note text="回答正确！" tone="success" />
-          ) : (
-            <Note text={`回答错误。正确答案是 B。你选的 ${ans} 不构成大额交易报告。${reasons[ans]}`} tone="error" />
-          )}
-          <Text
-            content="B 正确：自然人客户境内账户之间的款项划转，当日单笔或累计人民币 50 万元（含）以上即达到大额交易报告标准，50 万元正好达标。"
+      <Section title="单选题（网络安全）">
+        <Text content="某登录接口的 SQL 由字符串拼接生成。以下做法中，能从根因上防止 SQL 注入的是：" />
+        <Select label="请选择答案" value={choice} options={options} onChange={setChoice} />
+        {choice !== '' && (
+          <Note
+            tone={correct ? 'success' : 'error'}
+            text={correct ? '回答正确！答案是 B。' : '回答错误，正确答案是 B。'}
           />
+        )}
+        {choice !== '' && (
           <Text
             muted
-            content="提示：达到大额交易标准的应当报送大额交易报告；此外还要结合资金性质、来源去向等判断是否属于可疑交易，两者是并行要求。"
+            content="解析：参数化查询让 SQL 语句结构与数据在数据库端分离，用户输入永远只被当作值，不参与语法解析，因此引号、注释符、堆叠语句等都失效。A、D 仅在客户端或前端生效，抓包改包即可绕过；C 属于黑名单过滤，容易用大小写、注释、编码（如 sel/**/ect、UNION%0A）等方式绕过，而且可能误伤正常数据。"
           />
-        </Section>
-      )}
-
-      <Section title="大额交易报告标准对照">
-        <Table
-          columns={[
-            { key: "type", title: "交易类型" },
-            { key: "line", title: "报告起点（当日单笔或累计）" },
-          ]}
-          rows={standards}
-        />
+        )}
       </Section>
     </Stack>
   );

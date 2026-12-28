@@ -1,0 +1,23 @@
+Department comparison
+Department
+Revenue ($K)
+Return rate (%)
+Profit ($K)
+A
+1200
+0.8
+36
+B
+980
+1.2
+28
+C
+1530
+0.6
+45
+D
+760
+1.5
+19
+Profit by department
+这是一个图表，图表类型是柱状图，表示Profit。其数据是——A的数据是36，B的数据是28，C的数据是45，D的数据是19。

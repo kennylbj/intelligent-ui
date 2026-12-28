@@ -102,4 +102,4 @@ for (const file of globSync('dist/esm/**/*.d.ts')) {
 writeFileSync('dist/cjs/package.json', '{ "type": "commonjs" }\n');
 
 const { guide } = await import('../dist/esm/guide/index.js');
-writeFileSync('dist/guide.zh.md', guide);
+writeFileSync('dist/guide.md', guide);

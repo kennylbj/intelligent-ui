@@ -1,7 +1,7 @@
 export default function App() {
   const data = [
     { name: '办公', amount: 120 },
-    { name: '信贷', amount: 340 },
+    { name: '市场', amount: 340 },
     { name: '科技', amount: 260 },
     { name: '后勤', amount: 80 },
   ];
@@ -19,7 +19,7 @@ export default function App() {
       <Section title="总览">
         <Stack row>
           <Stat label="预算合计" value={total} unit="万元" />
-          <Stat label="最高部门" value="信贷" />
+          <Stat label="最高部门" value="市场" />
           <Stat label="前两名合计占比" value={`${(((340 + 260) / total) * 100).toFixed(1)}%`} />
         </Stack>
       </Section>

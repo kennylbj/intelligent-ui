@@ -3,7 +3,7 @@ export default function App() {
     { name: '未开始', color: 'default', items: ['培训计划'] },
     { name: '进行中', color: 'blue', items: ['系统升级', '数据治理'] },
     { name: '已完成', color: 'green', items: ['制度修订'] },
-    { name: '已超期', color: 'red', items: ['网点检查'] },
+    { name: '已超期', color: 'red', items: ['门店检查'] },
   ];
   const total = statuses.reduce((s, g) => s + g.items.length, 0);
 

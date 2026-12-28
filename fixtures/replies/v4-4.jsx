@@ -1,7 +1,7 @@
 export default function App() {
   const [unit, setUnit] = useState('万元');
-  const deposit = 523000;
-  const loan = 418000;
+  const income = 523000;
+  const spent = 418000;
   const show = (v) => (unit === '亿元' ? v / 10000 : v);
   return (
     <Stack>
@@ -14,9 +14,9 @@ export default function App() {
         ]}
         onChange={setUnit}
       />
-      <Section title="存贷款情况">
-        <Stat label="存款" value={show(deposit)} unit={unit} />
-        <Stat label="贷款" value={show(loan)} unit={unit} />
+      <Section title="收支情况">
+        <Stat label="收入" value={show(income)} unit={unit} />
+        <Stat label="支出" value={show(spent)} unit={unit} />
       </Section>
     </Stack>
   );

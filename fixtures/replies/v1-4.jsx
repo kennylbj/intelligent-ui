@@ -1,13 +1,13 @@
 export default function App() {
   const data = [
     { name: '采购合同A', dept: '办公室', amount: 120 },
-    { name: '信贷系统维护', dept: '信贷处', amount: 85 },
+    { name: '销售系统维护', dept: '市场处', amount: 85 },
     { name: '机房改造', dept: '科技处', amount: 260 },
-    { name: '押运服务', dept: '保卫处', amount: 64 },
-    { name: '征信查询服务', dept: '信贷处', amount: 42 },
+    { name: '保洁服务', dept: '后勤处', amount: 64 },
+    { name: '广告投放服务', dept: '市场处', amount: 42 },
     { name: '网络设备', dept: '科技处', amount: 98 },
   ];
-  const depts = ['办公室', '信贷处', '科技处', '保卫处'];
+  const depts = ['办公室', '市场处', '科技处', '后勤处'];
   const [dept, setDept] = useState('全部');
 
   const rows = dept === '全部' ? data : data.filter(d => d.dept === dept);

@@ -13,7 +13,7 @@ export default function App() {
         <Stat label="反向：1 美元" value={(rate).toFixed(4)} unit="元" />
         <Text content={`${usd} 美元 × ${rate} = ${cny.toFixed(2)} 元人民币`} muted />
       </Section>
-      <Note text="汇率按你填写的数值直接相乘，不含银行牌价买卖价差和手续费；实际结汇以银行当日现汇/现钞价为准。" tone="info" />
+      <Note text="汇率按你填写的数值直接相乘，不含牌价买卖价差和手续费；实际结汇以当日现汇/现钞价为准。" tone="info" />
     </Stack>
   );
 }

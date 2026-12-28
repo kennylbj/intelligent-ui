@@ -1,6 +1,6 @@
 export default function App() {
   const data = [
-    { name: '信贷', amount: 340 },
+    { name: '市场', amount: 340 },
     { name: '科技', amount: 260 },
     { name: '办公', amount: 120 },
     { name: '后勤', amount: 80 },
@@ -23,7 +23,7 @@ export default function App() {
         ]}
         rows={rows}
       />
-      <Note text="信贷与科技合计 600 万元，占总额的 75%，是预算的主要投向；办公与后勤合计 200 万元。" tone="info" />
+      <Note text="市场与科技合计 600 万元，占总额的 75%，是预算的主要投向；办公与后勤合计 200 万元。" tone="info" />
     </Stack>
   );
 }

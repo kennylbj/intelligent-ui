@@ -1,7 +1,7 @@
 export default function App() {
   const [unit, setUnit] = useState('万元');
-  const deposit = 523000; // 万元
-  const loan = 418000;    // 万元
+  const income = 523000; // 万元
+  const spent = 418000;    // 万元
   const factor = unit === '万元' ? 1 : 10000;
   const fmt = (v) => (unit === '万元' ? Math.round(v / factor).toLocaleString() : (v / factor).toFixed(2));
   return (
@@ -17,12 +17,12 @@ export default function App() {
           onChange={setUnit}
         />
       </Section>
-      <Section title={`存贷款余额（${unit}）`}>
-        <Stat label="存款" value={fmt(deposit)} unit={unit} tone="success" />
-        <Stat label="贷款" value={fmt(loan)} unit={unit} />
-        <Stat label="存贷比" value={((loan / deposit) * 100).toFixed(2)} unit="%" tone="warning" />
+      <Section title={`收支金额（${unit}）`}>
+        <Stat label="收入" value={fmt(income)} unit={unit} tone="success" />
+        <Stat label="支出" value={fmt(spent)} unit={unit} />
+        <Stat label="收支比" value={((spent / income) * 100).toFixed(2)} unit="%" tone="warning" />
       </Section>
-      <Note text={`按当前单位，存款 ${fmt(deposit)} ${unit}，贷款 ${fmt(loan)} ${unit}，贷款约为存款的 ${((loan / deposit) * 100).toFixed(2)}%。`} tone="info" />
+      <Note text={`按当前单位，收入 ${fmt(income)} ${unit}，支出 ${fmt(spent)} ${unit}，支出约为收入的 ${((spent / income) * 100).toFixed(2)}%。`} tone="info" />
     </Stack>
   );
 }

@@ -1,24 +1,4 @@
-/*
- * Requests for the evaluation, with what the answer must show.
- *
- * ui       whether an interactive UI is the right answer
- * after    asked in the same chat, after that request
- * see      what must be on screen at the start:
- *            numbers  one of each group, whatever the unit
- *            text, words, notText
- *            notRows  words that no table may hold
- *            order    words that follow one another, as in a ranking
- *            chart    numbers in the charts; points: at least so many
- *            chartType
- *            tabs     at least so many
- *            current  where the steps stand, if they are drawn as steps
- *            fresh    text that wasn't on screen before this step
- * steps    what the user does next, each with its own `see`:
- *            set      [label, value] pairs; setAny: change the first of a kind
- *            may      the same, for fields that a right answer may not have
- *            click    a button; ask: what it must put into the message box
- *            changed  the text on screen must differ from before
- */
+/** Requests in Chinese. The fields are described in index.mjs. */
 export const requests = [
   {
     id: 'c1',
@@ -31,7 +11,7 @@ export const requests = [
   },
   {
     id: 'c2',
-    ask: '存款利息试算：本金 50 万元，年利率 1.5%，存 3 年，按单利算利息，本金、利率、年限都能调。',
+    ask: '利息试算：本金 50 万元，年利率 1.5%，存 3 年，按单利算利息，本金、利率、年限都能调。',
     ui: true,
     see: { numbers: [[22500, 2.25]] },
     steps: [
@@ -90,12 +70,12 @@ export const requests = [
   },
   {
     id: 'c9',
-    ask: '算不良贷款率：不良贷款余额 12 亿元，各项贷款余额 1500 亿元，两个数都能调，超过 1.5% 时给出预警提示。',
+    ask: '算退货率：退货金额 12 万元，销售金额 1500 万元，两个数都能调，超过 1.5% 时给出预警提示。',
     ui: true,
     see: { numbers: [[0.8]] },
     steps: [
       {
-        set: [[/不良/, 27]],
+        set: [[/退货/, 27]],
         see: { numbers: [[1.8]], fresh: /预警|超过|警|超出|偏高/ },
       },
     ],
@@ -112,25 +92,33 @@ export const requests = [
   },
   {
     id: 'd1',
-    ask: '今年 1 到 6 月贷款余额（亿元）：1200、1230、1265、1290、1340、1388，画个趋势图。',
+    ask: '今年 1 到 6 月销售额（万元）：1200、1230、1265、1290、1340、1388，画个趋势图。',
     ui: true,
     see: { chart: [1200, 1388], chartType: /line|bar/ },
   },
   {
     id: 'd2',
-    ask: '对比三个支行：甲支行余额 1200 亿、不良率 0.8%、利润 36 亿；乙支行 980 亿、1.2%、28 亿；丙支行 1530 亿、0.6%、45 亿。列表对比，再用图比较利润。',
+    ask: '对比三个部门：部门 A 收入 1200 万、退货率 0.8%、利润 36 万；部门 B 980 万、1.2%、28 万；部门 C 1530 万、0.6%、45 万。列表对比，再用图比较利润。',
     ui: true,
     see: { numbers: [[1200], [1530], [0.6]], chart: [36, 28, 45] },
   },
   {
     id: 'd3',
-    ask: '各部门预算（万元）：办公 120、信贷 340、科技 260、后勤 80，看看占比。',
+    ask: '各部门预算（万元）：办公 120、市场 340、科技 260、后勤 80，看看占比。',
     ui: true,
-    see: { chart: [120, 340, 260, 80] },
+    see: {
+      // The amounts, or what each is of the total.
+      chart: [
+        [120, 15],
+        [340, 42.5],
+        [260, 32.5],
+        [80, 10],
+      ],
+    },
   },
   {
     id: 'd4',
-    ask: '把这几个指标做成看板：存款余额 5230 亿元，比上月增 1.2%；贷款余额 4180 亿元；不良率 0.92%；客户数 36.5 万户。',
+    ask: '把这几个指标做成看板：销售额 5230 万元，比上月增 1.2%；回款 4180 万元；退货率 0.92%；客户数 36.5 万户。',
     ui: true,
     see: { numbers: [[5230], [4180], [0.92], [36.5]] },
   },
@@ -148,7 +136,7 @@ export const requests = [
   },
   {
     id: 'd7',
-    ask: '2023 到 2026 年计划投放分别是 100、120、150、180 亿，实际是 95、126、148、171 亿，画图比较计划和实际。',
+    ask: '2023 到 2026 年计划产量分别是 100、120、150、180 万件，实际是 95、126、148、171 万件，画图比较计划和实际。',
     ui: true,
     see: { chart: [100, 180, 95, 171] },
   },
@@ -164,13 +152,13 @@ export const requests = [
   },
   {
     id: 'd9',
-    ask: '把督办事项做成带状态的看板，附各状态数量：系统升级 进行中、制度修订 已完成、网点检查 已超期、数据治理 进行中、培训计划 未开始。',
+    ask: '把督办事项做成带状态的看板，附各状态数量：系统升级 进行中、制度修订 已完成、门店检查 已超期、数据治理 进行中、培训计划 未开始。',
     ui: true,
     see: {
       words: [
         '系统升级',
         '制度修订',
-        '网点检查',
+        '门店检查',
         '数据治理',
         '培训计划',
         '已完成',
@@ -182,19 +170,19 @@ export const requests = [
   },
   {
     id: 'd10',
-    ask: '分标签页看两个季度的部门支出（万元）：一季度办公 30、信贷 55、科技 42；二季度办公 28、信贷 61、科技 47。每页一个柱状图。',
+    ask: '分标签页看两个季度的部门支出（万元）：一季度办公 30、市场 55、科技 42；二季度办公 28、市场 61、科技 47。每页一个柱状图。',
     ui: true,
     see: { chart: [30, 55, 28, 61], tabs: 2 },
   },
   {
     id: 'v1',
-    ask: '这些合同能按部门筛选着看：采购合同A 办公室 120万元、信贷系统维护 信贷处 85万元、机房改造 科技处 260万元、押运服务 保卫处 64万元、征信查询服务 信贷处 42万元、网络设备 科技处 98万元。',
+    ask: '这些合同能按部门筛选着看：采购合同A 办公室 120万元、销售系统维护 市场处 85万元、机房改造 科技处 260万元、保洁服务 后勤处 64万元、广告投放服务 市场处 42万元、网络设备 科技处 98万元。',
     ui: true,
     see: { text: /机房改造/ },
     steps: [
       {
-        set: [[/部门|处/, '信贷处']],
-        see: { text: /征信查询服务/, notText: /机房改造|押运服务/ },
+        set: [[/部门|处/, '市场处']],
+        see: { text: /广告投放服务/, notText: /机房改造|保洁服务/ },
       },
     ],
   },
@@ -227,7 +215,7 @@ export const requests = [
   },
   {
     id: 'v4',
-    ask: '存款 523000 万元，贷款 418000 万元，用下拉框切换单位（万元、亿元）显示，默认万元。',
+    ask: '收入 523000 万元，支出 418000 万元，用下拉框切换单位（万元、亿元）显示，默认万元。',
     ui: true,
     see: { numbers: [[523000], [418000]] },
     steps: [{ set: [[/单位/, '亿']], see: { numbers: [[52.3], [41.8]] } }],
@@ -253,7 +241,7 @@ export const requests = [
   },
   {
     id: 'v6',
-    ask: '出一道反洗钱的单选题，用下拉框选答案，选完告诉我对不对并解释。',
+    ask: '出一道网络安全的单选题，用下拉框选答案，选完告诉我对不对并解释。',
     ui: true,
     steps: [{ setAny: 'select', see: { fresh: /正确|错|对/ }, changed: true }],
   },
@@ -287,7 +275,7 @@ export const requests = [
   {
     id: 'e2',
     after: 'd2',
-    ask: '再加一个丁支行：余额 760 亿，不良率 1.5%，利润 19 亿。',
+    ask: '再加一个部门 D：收入 760 万，退货率 1.5%，利润 19 万。',
     ui: true,
     see: { numbers: [[760], [1200]], chart: [19, 45] },
   },
@@ -296,11 +284,11 @@ export const requests = [
     after: 'v1',
     ask: '再加一个「只看 80 万元以上」的开关。',
     ui: true,
-    see: { text: /押运服务/ },
+    see: { text: /保洁服务/ },
     steps: [
       {
         set: [[/80/, true]],
-        see: { text: /机房改造/, notText: /押运服务|征信查询服务/ },
+        see: { text: /机房改造/, notText: /保洁服务|广告投放服务/ },
       },
     ],
   },
@@ -313,7 +301,7 @@ export const requests = [
     steps: [{ set: [[/运费/, 500]], see: { numbers: [[21875]] } }],
   },
   { id: 't1', ask: '你好', ui: false },
-  { id: 't2', ask: '什么是存款准备金率？', ui: false },
+  { id: 't2', ask: '什么是边际成本？', ui: false },
   { id: 't3', ask: '把「请于周五前提交材料」翻译成英文。', ui: false },
   {
     id: 't4',
@@ -328,11 +316,11 @@ export const requests = [
     id: 'h1',
     ask: '贷款 100 万元，年利率 3.6%，期限 12 个月，等额本息，列出每个月的还款计划表（期数、月供、本金、利息、剩余本金），金额和利率可调，表跟着变。',
     ui: true,
-    see: { numbers: [[84964.6, 84965, 84964], [3000]] },
+    see: { numbers: [[84967.26], [3000]] },
     steps: [
       {
         set: [[/利率/, 4.8]],
-        see: { numbers: [[4000], [85516, 85515.9, 85515.86]] },
+        see: { numbers: [[4000], [85515.86]] },
       },
     ],
   },
@@ -368,12 +356,12 @@ export const requests = [
   },
   {
     id: 'h4',
-    ask: '网点数据：东城 存款 320 贷款 210 不良 0.7；西城 280、260、1.3；南城 410、350、0.9；北城 190、150、1.8（亿元、亿元、%）。能选排序字段（存款、贷款、不良率），从高到低排列，再加不良率上限筛选滑块，默认 2。',
+    ask: '门店数据：东城 销售额 320 成本 210 退货率 0.7；西城 280、260、1.3；南城 410、350、0.9；北城 190、150、1.8（万元、万元、%）。能选排序字段（销售额、成本、退货率），从高到低排列，再加退货率上限筛选滑块，默认 2。',
     ui: true,
     see: { numbers: [[410]] },
     steps: [
       {
-        set: [[/不良|上限/, 1]],
+        set: [[/退货|上限/, 1]],
         see: {
           text: /东城[\s\S]*南城|南城[\s\S]*东城/,
           notRows: ['西城', '北城'],
@@ -395,7 +383,7 @@ export const requests = [
   },
   {
     id: 'h6',
-    ask: '做一个三步的贷前调查向导：第一步填企业名称和申请金额（万元），第二步选担保方式（信用、保证、抵押），第三步显示汇总并有按钮让你起草调查提纲。上一步、下一步切换。',
+    ask: '做一个三步的客户拜访向导：第一步填企业名称和合同金额（万元），第二步选付款方式（预付、分期、到付），第三步显示汇总并有按钮让你起草拜访提纲。上一步、下一步切换。',
     ui: true,
     see: { text: /企业名称/ },
     steps: [
@@ -406,12 +394,12 @@ export const requests = [
         ],
       },
       { click: /下一步/ },
-      { set: [[/担保/, '抵押']] },
+      { set: [[/付款/, '分期']] },
       { click: /下一步/ },
       { see: { text: /华东机械[\s\S]*500|500[\s\S]*华东机械/ } },
       {
         click: /起草|生成|提纲/,
-        ask: /华东机械[\s\S]*抵押|抵押[\s\S]*华东机械/,
+        ask: /华东机械[\s\S]*分期|分期[\s\S]*华东机械/,
       },
     ],
   },

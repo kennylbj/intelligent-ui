@@ -26,7 +26,7 @@ export default function App() {
 
   return (
     <Stack>
-      <Section title="存款参数">
+      <Section title="计息参数">
         <NumberInput label="本金" value={principal} onChange={setPrincipal} min={0} step={10000} unit="元" />
         <Slider label="年利率" value={rate} onChange={setRate} min={0.05} max={5} step={0.05} unit="%" />
         <NumberInput label="存期" value={years} onChange={setYears} min={1} max={30} step={1} unit="年" />

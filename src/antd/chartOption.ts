@@ -1,5 +1,4 @@
 import type { EChartsOption } from 'echarts';
-import { text } from './locale/zh/text.js';
 import { toList, toNumber, toPlain } from './read.js';
 import { MOST } from './sizes.js';
 
@@ -84,6 +83,10 @@ export interface ChartTheme {
   quiet: string;
   line: string;
   font: string;
+  /** What the smallest slices of a pie are called together. */
+  others: string;
+  /** Between a number and its unit. */
+  gap: (unit: string) => string;
 }
 
 /**
@@ -143,7 +146,7 @@ export const readChart = (props: {
  * The slices in the order of the program, so that a colour stays with its name
  * while the values change. Never more of them than there are colours.
  */
-const slicesOf = ({ names, series }: ChartData) => {
+const slicesOf = ({ names, series }: ChartData, others: string) => {
   const values = series[0]?.values ?? [];
   let slices = names.map((name, i) => ({
     name,
@@ -159,7 +162,7 @@ const slicesOf = ({ names, series }: ChartData) => {
       .slice(0, most - 1);
     const rest = slices.filter((slice) => !largest.includes(slice));
     slices = slices.filter((slice) => largest.includes(slice));
-    slices.push({ name: text.others, value: sum(rest) });
+    slices.push({ name: others, value: sum(rest) });
   }
   return slices.map((slice) => ({
     ...slice,
@@ -185,7 +188,7 @@ export const legendOf = (
 ): LegendItem[] | null => {
   const names =
     chart.type === 'pie'
-      ? slicesOf(chart).map(({ label }) => label)
+      ? slicesOf(chart, theme.others).map(({ label }) => label)
       : chart.series.map(({ name }) => name);
   if (chart.type === 'pie') {
     // Not known yet, or on a hidden tab.
@@ -230,7 +233,7 @@ export const chartOption = (
       backgroundColor: theme.surface,
       borderColor: theme.line,
       textStyle: { color: theme.ink, fontSize: 13 },
-      valueFormatter: (value) => `${format(value)}${unit}`,
+      valueFormatter: (value) => `${format(value)}${theme.gap(unit)}${unit}`,
     },
   };
 
@@ -243,11 +246,13 @@ export const chartOption = (
         {
           type: 'pie',
           radius: [RADIUS * 0.6, RADIUS],
-          data: slicesOf(chart).map(({ name, value, label: formatter }) => ({
-            name,
-            value,
-            label: { formatter: () => formatter },
-          })),
+          data: slicesOf(chart, theme.others).map(
+            ({ name, value, label: formatter }) => ({
+              name,
+              value,
+              label: { formatter: () => formatter },
+            }),
+          ),
           itemStyle: { borderColor: theme.surface, borderWidth: 2 },
           label: { ...label, show: !legend },
           labelLine: { ...LINE, show: !legend },

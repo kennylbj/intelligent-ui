@@ -3,6 +3,7 @@ import { antdKit } from '@kennylbj/intelligent-ui/antd';
 import type { Kit } from '@kennylbj/intelligent-ui/kit';
 import { IntelligentUI } from '@kennylbj/intelligent-ui/react';
 import { ConfigProvider } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
 import {
   type ComponentType,
   createElement,
@@ -137,12 +138,14 @@ const press = async (label: RegExp, value: string): Promise<string | null> => {
   );
   while (row && !row.querySelector('button')) row = row.parentElement;
   const buttons = [...(row?.querySelectorAll('button') ?? [])];
-  // With or without a count behind it.
-  const exact = buttons.find(
-    (button) => button.textContent?.replace(COUNT, '') === value,
+  // With or without a count behind it, or as the end of `set to done`.
+  const names = buttons.map(
+    (button) => button.textContent?.replace(COUNT, '') ?? '',
   );
-  if (exact) {
-    exact.click();
+  const exact = names.indexOf(value);
+  const at = exact < 0 ? names.findIndex((n) => n.endsWith(value)) : exact;
+  if (at >= 0) {
+    buttons[at]?.click();
     await settle();
     return null;
   }
@@ -161,6 +164,7 @@ const press = async (label: RegExp, value: string): Promise<string | null> => {
 const page = {
   read: () => ({
     all: texts(true).join(' ').slice(0, MOST),
+    parts: texts(true).slice(0, MOST),
     visible: texts(false).join(' ').slice(0, MOST),
     // Without what the user chose, which is no answer of the program.
     pieces: texts(false, false),
@@ -183,7 +187,7 @@ const page = {
 
   /** Sets the first input whose label matches. Returns what went wrong. */
   set: async (pattern: string, value: unknown): Promise<string | null> => {
-    const label = new RegExp(pattern);
+    const label = new RegExp(pattern, 'i');
     const all = [...inputs.values()];
     let input = all.find((item) => label.test(item.label));
     if (!input && typeof value === 'string') {
@@ -212,7 +216,8 @@ const page = {
       const option = input.options.find((item: any) =>
         [item?.value, item?.label, item].some(
           (word) =>
-            typeof word !== 'object' && String(word).includes(String(value)),
+            typeof word !== 'object' &&
+            String(word).toLowerCase().includes(String(value).toLowerCase()),
         ),
       ) as any;
       if (option === undefined) return `no option ${value} in ${input.label}`;
@@ -236,7 +241,7 @@ const page = {
   },
 
   click: async (pattern: string): Promise<string | null> => {
-    const label = new RegExp(pattern);
+    const label = new RegExp(pattern, 'i');
     const button = [...box.querySelectorAll('button')].find(
       (item) =>
         item.checkVisibility() &&
@@ -250,36 +255,38 @@ const page = {
     return null;
   },
 
-  show: (_source: string): Promise<void> => Promise.resolve(),
+  show: (_source: string, _language: string): Promise<void> =>
+    Promise.resolve(),
 };
 export type EvalPage = typeof page;
 
 const App = () => {
-  const [shown, show] = useState({ source: '', turn: 0 });
+  const [shown, show] = useState({ source: '', language: '', turn: 0 });
   useEffect(() => {
-    page.show = async (source) => {
+    page.show = async (source, language) => {
       asks.length = 0;
       errors.length = 0;
-      show(({ turn }) => ({ source, turn: turn + 1 }));
+      show(({ turn }) => ({ source, language, turn: turn + 1 }));
       await settle();
     };
     Object.assign(window, { page });
   }, []);
   if (!shown.source) return null;
   return (
-    <IntelligentUI
-      key={shown.turn}
-      kit={kit}
-      source={shown.source}
-      onAsk={(text) => asks.push(text)}
-      onError={({ code, message }) => errors.push(`${code}: ${message}`)}
-      placeholder={<i data-waiting="" />}
-    />
+    <ConfigProvider
+      locale={shown.language === 'zh' ? zhCN : undefined}
+      theme={{ token: { motion: false } }}
+    >
+      <IntelligentUI
+        key={shown.turn}
+        kit={kit}
+        source={shown.source}
+        onAsk={(text) => asks.push(text)}
+        onError={({ code, message }) => errors.push(`${code}: ${message}`)}
+        placeholder={<i data-waiting="" />}
+      />
+    </ConfigProvider>
   );
 };
 
-createRoot(box).render(
-  <ConfigProvider theme={{ token: { motion: false } }}>
-    <App />
-  </ConfigProvider>,
-);
+createRoot(box).render(<App />);

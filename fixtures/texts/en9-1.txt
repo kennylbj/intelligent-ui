@@ -1,0 +1,17 @@
+Budget split
+Training
+：300000
+USD
+Equipment
+：400000
+USD
+Travel
+：200000
+USD
+Summary
+Allocated
+900,000
+USD
+Left to allocate
+100,000
+USD

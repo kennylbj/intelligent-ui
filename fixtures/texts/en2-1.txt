@@ -1,0 +1,25 @@
+Travel allowance
+Days
+[3]
+days
+Meals
+180
+USD
+Local transport
+75
+USD
+Total
+255
+USD
+Item
+Daily rate (USD)
+Days
+Amount (USD)
+Meals
+60
+3
+180
+Local transport
+25
+3
+75

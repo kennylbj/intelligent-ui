@@ -1,0 +1,21 @@
+Budget allocation
+Training
+：300000
+USD
+Equipment
+：400000
+USD
+Travel
+：200000
+USD
+Summary
+Total budget
+1,000,000
+USD
+Allocated
+900,000
+USD
+Remaining
+100,000
+USD
+100,000 USD of the budget is still unassigned.

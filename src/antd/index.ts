@@ -14,7 +14,7 @@ import { Section, Stack, TabItem, Tabs } from './components/layout.js';
 import { sizes } from './sizes.js';
 import { spec } from './spec.js';
 
-/** The Ant Design components, with descriptions in Chinese. */
+/** The Ant Design components. Their own words follow `ConfigProvider`. */
 export const antdKit = /* @__PURE__ */ defineKit(
   spec,
   {

@@ -4,4 +4,4 @@
 
 `texts/` holds the text that each of them shows.
 
-Saved chats contain code like this. Every reply here must keep drawing the same thing, so never edit a file in either folder to make a test pass. All names and figures were made up for the requests.
+Saved chats contain code like this. Every reply here must keep drawing the same thing, so never edit a file in either folder to make a test pass. All names and figures were made up for the requests. Some names were replaced later, in both folders alike.

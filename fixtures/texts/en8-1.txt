@@ -1,0 +1,10 @@
+Leave request
+Type of leave
+Annual leave
+[]
+Number of days
+[1]
+days
+Reason
+[e.g. family trip, medical appointment]
+Write my request

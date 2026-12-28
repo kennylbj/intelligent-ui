@@ -1,7 +1,7 @@
 import { buildGuide } from '@kennylbj/intelligent-ui';
 import { antdKit } from '@kennylbj/intelligent-ui/antd';
 import { guide } from '@kennylbj/intelligent-ui/guide';
-import guideFile from '@kennylbj/intelligent-ui/guide.zh.md?raw';
+import guideFile from '@kennylbj/intelligent-ui/guide.md?raw';
 import { defineKit, defineSpec, useDraft } from '@kennylbj/intelligent-ui/kit';
 import { IntelligentUI } from '@kennylbj/intelligent-ui/react';
 import { StrictMode } from 'react';

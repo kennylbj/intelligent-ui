@@ -1,21 +1,21 @@
 export default function App() {
-  const deposit = 5230;
+  const sales = 5230;
   const mom = 1.2;
-  const loan = 4180;
-  const npl = 0.92;
+  const paid = 4180;
+  const ret = 0.92;
   const customers = 36.5;
-  const prev = deposit / (1 + mom / 100);
+  const prev = sales / (1 + mom / 100);
   return (
     <Stack>
       <Section title="核心指标">
         <Stack row>
-          <Stat label="存款余额" value={deposit} unit="亿元" />
-          <Stat label="贷款余额" value={loan} unit="亿元" />
-          <Stat label="不良率" value={npl} unit="%" tone={npl < 1 ? "success" : "warning"} />
+          <Stat label="销售额" value={sales} unit="亿元" />
+          <Stat label="回款额" value={paid} unit="亿元" />
+          <Stat label="退货率" value={ret} unit="%" tone={ret < 1 ? "success" : "warning"} />
           <Stat label="客户数" value={customers} unit="万户" />
         </Stack>
       </Section>
-      <Note text={`存款余额较上月增加 ${(deposit - prev).toFixed(1)} 亿元，环比 +${mom}%`} tone="info" />
+      <Note text={`销售额较上月增加 ${(sales - prev).toFixed(1)} 亿元，环比 +${mom}%`} tone="info" />
     </Stack>
   );
 }

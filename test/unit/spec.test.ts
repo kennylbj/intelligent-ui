@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { template } from '../../src/antd/locale/zh/guide.js';
 import { spec } from '../../src/antd/spec.js';
-import { buildGuide } from '../../src/core/index.js';
 import { type ComponentSpec, propKinds } from '../../src/core/spec.js';
+import { guide } from '../../src/guide/index.js';
 
 /*
  * Saved chats use these components, props and words. When this fails because
@@ -22,13 +21,11 @@ test('everything that a program could ever use is still there', () => {
 
 /*
  * The wording was tested with real models. When this fails, run the evaluation
- * described in AGENTS.md with the new guide, and copy dist/guide.zh.md to
- * test/data/guide.zh.txt once it passes.
+ * described in AGENTS.md with the new guide, and copy dist/guide.md to
+ * test/data/guide.txt once it passes.
  */
 test('the guide is the one that was tested', () => {
-  expect(buildGuide(spec, template)).toBe(
-    readFileSync('test/data/guide.zh.txt', 'utf8'),
-  );
+  expect(guide).toBe(readFileSync('test/data/guide.txt', 'utf8'));
 });
 
 test('elements are allowed in rows only', () => {

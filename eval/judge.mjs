@@ -1,5 +1,6 @@
 // Decides whether a reply is right: draws it, uses it, and compares what it
 // shows with what the request expects. The page is eval/page.tsx.
+import { CJK } from '../scripts/cjk.mjs';
 
 /** The code inside each `ui` block. */
 const codesOf = (reply) =>
@@ -77,14 +78,16 @@ const compare = (see, screen, before) => {
     }
   }
   if (see.current && screen.current !== null) {
-    if (!screen.current.includes(see.current)) {
+    if (!screen.current.toLowerCase().includes(see.current)) {
       faults.push(`stands at ${screen.current}`);
     }
   }
   if (see.chart || see.points || see.chartType) {
     if (charts.length === 0) faults.push('no chart');
-    for (const number of see.chart ?? []) {
-      if (!shows(data, [number])) faults.push(`the chart lacks ${number}`);
+    for (const choices of see.chart ?? []) {
+      if (!shows(data, [choices].flat())) {
+        faults.push(`the chart lacks ${choices}`);
+      }
     }
     const longest = Math.max(0, ...charts.map((chart) => chart.data.length));
     if (longest < (see.points ?? 0)) faults.push(`only ${longest} points`);
@@ -110,6 +113,18 @@ const blemishes = ({ all, errors, charts }) => [
     .filter((name) => /^[a-z][a-zA-Z0-9_]*$/.test(name))
     .map((name) => `a series is called ${name}`),
 ];
+
+/** Two or more words: a single one may be a name, such as Excel. */
+const ENGLISH = /[A-Za-z]{3,} +[A-Za-z]{3,}/;
+
+/** The first text that isn't in the language of the request. */
+const foreign = (request, pieces) => {
+  const isWrong = CJK.test(request.ask)
+    ? (piece) => ENGLISH.test(piece) && !CJK.test(piece)
+    : (piece) => CJK.test(piece);
+  const piece = pieces.find(isWrong);
+  return piece === undefined ? [] : [`another language: ${piece.slice(0, 80)}`];
+};
 
 const use = async (page, step, before) => {
   const actions = [
@@ -162,7 +177,11 @@ export const judge = async (page, request, reply, shot) => {
   if (code === undefined) return ['no UI'];
 
   await page.waitForFunction(() => window.page);
-  await page.evaluate((source) => window.page.show(source), code);
+  const language = CJK.test(request.ask) ? 'zh' : 'en';
+  await page.evaluate(
+    ([source, words]) => window.page.show(source, words),
+    [code, language],
+  );
   const isPlotted = await page
     .waitForFunction(arePlotted, undefined, { timeout: 5000 })
     .then(
@@ -180,6 +199,10 @@ export const judge = async (page, request, reply, shot) => {
     faults.push(...result.faults.map((fault) => `step ${i + 1}: ${fault}`));
     screen = result.screen;
   }
+  // The words around the UI count as well, without the code of others.
+  const around = reply.replace(/^```[\s\S]*?(?:^```|$(?![\s\S]))/gm, '');
+  const pieces = [...screen.parts, ...screen.asks];
+  faults.push(...foreign(request, [...pieces, ...around.split('\n')]));
   if (more.length > 0) faults.push(`${more.length + 1} UIs`);
   if (!isPlotted) faults.push('a chart stays empty');
   return [...faults, ...blemishes(screen)];

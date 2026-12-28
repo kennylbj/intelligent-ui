@@ -12,9 +12,9 @@ import {
   useState,
 } from 'react';
 import { useDraft } from '../../kit/useDraft.js';
-import { text } from '../locale/zh/text.js';
-import { type Props, toLabel, toPlain } from '../read.js';
+import { type Props, toPlain } from '../read.js';
 import { MOST } from '../sizes.js';
+import { useReader } from '../useReader.js';
 
 const GAP = 12;
 
@@ -30,10 +30,16 @@ export const useButtonAlign = (): 'flex-end' | 'flex-start' =>
   useContext(InRow) ? 'flex-end' : 'flex-start';
 
 /** Tells the reader when a component draws only the beginning of its data. */
-export const Cut = ({ shown, all }: { shown: number; all: number }) =>
-  shown < all && (
-    <Typography.Text type="secondary">{text.cut(shown, all)}</Typography.Text>
+export const Cut = ({ shown, all }: { shown: number; all: number }) => {
+  const { words } = useReader();
+  return (
+    shown < all && (
+      <Typography.Text type="secondary">
+        {words.cut(shown, all)}
+      </Typography.Text>
+    )
   );
+};
 
 const Column = ({ children }: { children?: ReactNode }) => (
   <InRow.Provider value={false}>
@@ -56,6 +62,7 @@ export const Stack = ({ direction, row, children }: Props<'Stack'>) => {
 };
 
 export const Section = ({ title, children }: Props<'Section'>) => {
+  const { toLabel } = useReader();
   const style = useBlockStyle();
   return (
     <Card size="small" title={toLabel(title)} style={style}>
@@ -136,6 +143,7 @@ export const TabItem = ({ label, value, children }: Props<'TabItem'>) => {
   const box = useRef<HTMLDivElement>(null);
   const tabs = useContext(TabsContext);
   const add = tabs?.add;
+  const { toLabel } = useReader();
   const name = toPlain(value ?? label);
 
   useEffect(() => {
@@ -146,7 +154,7 @@ export const TabItem = ({ label, value, children }: Props<'TabItem'>) => {
       label: toLabel(label, ' '),
       element: box.current,
     });
-  }, [add, id, name, label]);
+  }, [add, id, name, label, toLabel]);
 
   return (
     <div

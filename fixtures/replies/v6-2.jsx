@@ -1,33 +1,28 @@
 export default function App() {
-  const [choice, setChoice] = useState('');
   const options = [
-    { value: 'A', label: 'A. 客户当日单笔存入现金人民币3万元' },
-    { value: 'B', label: 'B. 客户为外国政要本人或其家庭成员、密切关系人' },
-    { value: 'C', label: 'C. 本地新设企业开立基本存款账户，证照资料齐全' },
-    { value: 'D', label: 'D. 客户通过手机银行办理境内转账人民币5万元' },
+    { value: '', label: '请选择一个答案' },
+    { value: 'a', label: 'A. 对用户输入做黑名单过滤' },
+    { value: 'b', label: 'B. 使用参数化查询（预编译语句）' },
+    { value: 'c', label: 'C. 在浏览器端用 JavaScript 校验输入' },
+    { value: 'd', label: 'D. 隐藏数据库报错信息' },
   ];
-  const correct = choice === 'B';
-
+  const [answer, setAnswer] = useState('');
+  const answered = answer !== '';
+  const isCorrect = answer === 'b';
   return (
     <Stack>
-      <Section title="单选题（反洗钱）">
-        <Text content="根据现行反洗钱监管规定，下列哪种情形属于金融机构应当开展强化客户尽职调查（EDD）的情形？" />
-        <Select label="选择答案" value={choice} options={options} onChange={setChoice} />
-        {choice !== '' && (
-          <Note
-            tone={correct ? 'success' : 'error'}
-            text={correct ? '回答正确！' : '回答错误，正确答案是 B。'}
-          />
-        )}
+      <Section title="网络安全单选题">
+        <Text content="以下哪种做法能从根本上防止 SQL 注入？" />
+        <Select label="你的答案" value={answer} options={options} onChange={setAnswer} />
       </Section>
-
-      {choice !== '' && (
-        <Section title="解析">
-          <Text content="B（正确）：外国政要及其家庭成员、密切关系人属于监管明确提示的高风险客户。金融机构应当对其采取强化尽职调查：核实身份、了解资金来源和用途、取得高级管理层批准，并开展持续强化交易监测。" />
-          <Text content="A：现金收支单笔或当日累计达到人民币5万元（含）以上才触发大额交易报告义务，3万元未达标准，一般按标准客户尽职调查办理即可。" />
-          <Text content="C：证照资料齐全、无其他高风险特征的普通企业开户，适用标准客户尽职调查流程，不需强化调查。" />
-          <Text content="D：5万元境内转账未达到大额交易报告标准（个人账户境内转账报告起点为50万元），手机银行渠道本身也不是启动强化尽职调查的事由。" />
-          <Button label="重新作答" onClick={() => setChoice('')} />
+      {answered && (
+        <Section title="判定与解析">
+          <Note
+            tone={isCorrect ? 'success' : 'error'}
+            text={isCorrect ? '回答正确！' : '回答错误。正确答案是 B：使用参数化查询（预编译语句）。'}
+          />
+          <Text content="为什么选 B：参数化查询把用户输入当作纯数据绑定到占位符上，SQL 语句的结构在编译阶段就已固定，输入无法改变语法，所以从根本上消除了注入。" />
+          <Text content="其他选项的问题：A 黑名单过滤容易被绕过，攻击者可用大小写混写、编码、注释符等变形；C 前端校验可以绕过，因为请求可以不经浏览器直接发给服务器；D 隐藏报错信息只是减少信息泄露，属于辅助的纵深防御措施，并不能阻止注入发生。" muted />
         </Section>
       )}
     </Stack>

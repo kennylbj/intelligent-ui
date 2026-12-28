@@ -1,13 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import {
-  toCell,
-  toFigure,
-  toNode,
-  toText,
-  toTone,
-} from '../../src/antd/read.js';
+import { en } from '../../src/antd/locale/en.js';
+import { zh } from '../../src/antd/locale/zh/text.js';
+import { createReader, toTone } from '../../src/antd/read.js';
+
+const { toCell, toFigure, toNode, toText } = createReader(en);
 
 test.each([
   [19.9 * 3, '59.70'],
@@ -42,6 +40,12 @@ test.each([
 test('a value that is not a number is not shown as one', () => {
   expect(toNode(0 / 0)).toBe('\u2014');
   expect(toNode(12.34567)).toBe(12.3457);
+});
+
+test('words of our own are in the language of the reader', () => {
+  expect(toNode([true, false])).toBe('Yes, No');
+  expect(createReader(zh).toNode([true, false])).toBe(`${zh.yes}, ${zh.no}`);
+  expect(['kg', '%', '\u00b0C'].map(en.gap)).toEqual([' ', '', '']);
 });
 
 test('a list is read with its elements, and without what React leaves out', () => {

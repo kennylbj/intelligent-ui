@@ -1,0 +1,13 @@
+Mortgage calculator
+Loan amount
+[300000]
+USD
+Annual interest rate
+[6.0]
+%
+Term
+[30]
+years
+Monthly payment
+1,798.65
+USD per month

@@ -1,5 +1,5 @@
 import { judge } from '../../eval/judge.mjs';
-import { requests } from '../../eval/requests/zh.mjs';
+import { requests } from '../../eval/requests/index.mjs';
 import { right, wrong } from '../data/samples.mjs';
 import { expect, test } from './helpers.js';
 
