@@ -11,7 +11,7 @@ UIs can draw and move.
 - `move`, a new type of prop for your own components: a function that gets a position.
 - Only what has changed is drawn again.
 - `autoclose` closes a program correctly when the next function after a finished component has only begun, and takes less time.
-- The guide teaches moving pictures. It is about 700 tokens longer than before.
+- The guide teaches moving pictures. It is about 800 tokens longer than before.
 - The evaluation has 74 requests, 8 of them for moving pictures.
 
 Serve the `worker.js` of this version: one of an earlier version is refused.

@@ -100,6 +100,8 @@ export default function App() {
 
 QuickJS runs a program many times slower than the browser would. A few hundred shapes move at 60 frames a second. Pictures that are calculated pixel by pixel, or simulations of thousands of bodies, are too much for it.
 
+A model thinks long about a moving picture. DeepSeek V4.1 Flash needed 6,000 to 26,000 tokens for one, most of them for thinking. Allow at least 32,000 tokens for a reply, or some will end before the UI has begun.
+
 In ordinary React code, both come from `@kennylbj/intelligent-ui/antd`, so that a UI can become a part of an app. `/kit` has `useFrame` for your own component set.
 
 ## The Worker
