@@ -153,6 +153,30 @@ describe('unfinished code', () => {
     expect(autoclose(source)).toBe(expected);
   });
 
+  test.each([
+    'export',
+    'export def',
+    'export default',
+    'export default function',
+    'export default function App()',
+    'export default function App({ a = {} }) ',
+    'async function load()',
+    'class Point',
+  ])('a component, and then only %s', (next) => {
+    const icon = 'function Icon() { return <Tag text="x" />; }\n\n';
+    expect(autoclose(icon + next)).toBe(icon);
+  });
+
+  test.each([
+    'export default App',
+    'export default memo(App)',
+    'functions(1)',
+    'const App = () => <Icon />',
+  ])('a component, and then %s', (next) => {
+    const whole = `function Icon() { return <Tag text="x" />; }\n\n${next}`;
+    expect(autoclose(whole)).toBe(whole);
+  });
+
   test('a function with a type parameter', () => {
     const helper = 'const first = <T extends object>(list: T[]) => list[0];';
     expect(autoclose(`${helper} ${inApp('<Text /><B')}`)).toBe(
