@@ -2,7 +2,10 @@
  * What crosses the Worker boundary. Plain JSON only. Raise the number when a
  * message changes shape: a page can load an older Worker file from its cache.
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
+
+/** The handler that runs every `useFrame` of a program. Its argument is `dt`. */
+export const FRAME = 'frame';
 
 export type Value =
   null | string | number | boolean | Value[] | { [key: string]: Value };
@@ -83,6 +86,8 @@ export interface Drawing {
   lossy: boolean;
   /** Texts the program passed to `ask`. */
   asks: string[];
+  /** The program wants to be called before the next frame: see `FRAME`. */
+  frame: boolean;
 }
 
 export interface ReadyMessage {

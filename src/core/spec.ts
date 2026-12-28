@@ -13,7 +13,7 @@ export type ValueType =
 type Bare = ValueType | `"${string}"`;
 
 export type PropType =
-  `${Bare | `bind:${Bare}` | 'action' | 'children'}${'' | '?'}`;
+  `${Bare | `bind:${Bare}` | 'action' | 'move' | 'children'}${'' | '?'}`;
 
 /**
  * One component as the model sees it. Prop types are short strings, so a single
@@ -25,6 +25,7 @@ export type PropType =
  * - `object[]`: rows with any fields. Only here can a value be an element
  * - `"a"|"b"`: one of these words
  * - `action`: a function the user runs by clicking
+ * - `move`: a function that gets `{ x, y }` while the user drags something
  * - `children`: nested content
  * - `bind:<type>`: a value the user can change; adds `onChange(value)`
  *
@@ -60,6 +61,7 @@ export type PropKind = 'text' | 'data' | 'rows' | 'action' | 'change';
 const KINDS: Readonly<Record<string, PropKind | null | undefined>> = {
   children: null,
   action: 'action',
+  move: 'change',
   'object[]': 'rows',
   string: 'text',
   'number|string': 'text',
@@ -86,7 +88,8 @@ const writeType = (type: string): string =>
   bare(type)
     .replace(BIND, '')
     .replaceAll('"', "'")
-    .replace(/^action$/, '() => void');
+    .replace(/^action$/, '() => void')
+    .replace(/^move$/, '({ x, y }) => void');
 
 /** The props of one component as the guide lists them. */
 export const writeProps = (spec: ComponentSpec): string[] => {

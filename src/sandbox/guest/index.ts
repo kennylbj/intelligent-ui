@@ -1,13 +1,14 @@
 import { LIMITS } from '../../core/limits.js';
-import type {
-  Drawing,
-  ElementRef,
-  ErrorCode,
-  Failure,
-  HandlerRef,
-  Node,
-  Element as OutputElement,
-  Value,
+import {
+  type Drawing,
+  type ElementRef,
+  type ErrorCode,
+  type Failure,
+  FRAME,
+  type HandlerRef,
+  type Node,
+  type Element as OutputElement,
+  type Value,
 } from '../../core/protocol.js';
 import { installIntl, type MakeFormatter, type UseFormatter } from './intl.js';
 import {
@@ -103,6 +104,7 @@ let sent: Snapshot | null = null;
 let pass = {
   handlers: new Map<string, Handler>(),
   effects: [] as Effect[],
+  frames: [] as Handler[],
   visited: new Set<string>(),
   nodes: 0,
   values: 0,
@@ -248,6 +250,12 @@ const useEffect = (effect: () => unknown, deps?: unknown[]) => {
   }
 };
 
+/** Not in React. The page calls it before each frame, see `FRAME`. */
+const useFrame = (each: unknown, running: unknown = true) => {
+  nextKey();
+  if (running && typeof each === 'function') pass.frames.push(each as Handler);
+};
+
 const useId = () => `id-${nextKey()}`;
 
 const useContext = (context: Context) => context.value;
@@ -378,6 +386,12 @@ const drawComponent = (
   }
 };
 
+/** One click runs one action anyway, so there is nothing to stop. */
+const CLICK = Object.freeze({
+  stopPropagation: () => {},
+  preventDefault: () => {},
+});
+
 const drawElement = (
   element: GuestElement,
   key: string,
@@ -410,8 +424,15 @@ const drawElement = (
   const { children, ...rest } = props;
   const data: Record<string, Value> = {};
   for (const [name, value] of Object.entries(rest)) {
-    if (value !== undefined)
-      data[name] = toData(value, `${path}@${name}`, 0, level);
+    if (value === undefined) continue;
+    // The click on a shape comes with an event, unlike that on a component.
+    const isShape = typeof value === 'function' && /^[a-z]/.test(type);
+    data[name] = toData(
+      isShape ? () => value(CLICK) : value,
+      `${path}@${name}`,
+      0,
+      level,
+    );
   }
   return {
     t: type,
@@ -456,6 +477,7 @@ const draw = (): Node => {
     pass = {
       handlers: new Map(),
       effects: [],
+      frames: [],
       visited: new Set(),
       nodes: 0,
       values: 0,
@@ -466,6 +488,12 @@ const draw = (): Node => {
     if (!dirty) break;
   }
   run.handlers = pass.handlers;
+  const { frames } = pass;
+  if (frames.length > 0) {
+    run.handlers.set(FRAME, (dt) => {
+      for (const each of frames) each(dt);
+    });
+  }
   return tree;
 };
 
@@ -515,6 +543,7 @@ const finish = (tree: Node): string => {
     state: text,
     lossy,
     asks: asks.splice(0),
+    frame: run.handlers.has(FRAME),
   };
   return JSON.stringify({ drawing, error: failure });
 };
@@ -649,6 +678,7 @@ const React = {
   useCallback,
   useEffect,
   useLayoutEffect: useEffect,
+  useFrame,
   useId,
   useContext,
   useDeferredValue: (value: unknown) => value,

@@ -129,4 +129,37 @@ export const requests = [
     ask: 'Which formula removes extra spaces in Excel?',
     ui: false,
   },
+  {
+    id: 'en17',
+    ask: 'Use an interactive UI to explain how rocket launches work.',
+    ui: true,
+    see: { picture: true },
+    steps: [{ moves: true }],
+  },
+  {
+    id: 'en18',
+    ask: 'Show me interactively how a four-stroke engine works.',
+    ui: true,
+    see: { picture: true },
+    steps: [{ moves: true }],
+  },
+  {
+    id: 'en19',
+    ask: 'Let me drag an object in front of a convex lens and see where and how large the image is.',
+    ui: true,
+    see: { picture: true },
+    steps: [{ drag: true }],
+  },
+  {
+    id: 'en20',
+    ask: 'Explain interactively how a sine wave comes from a rotating circle, and what amplitude and frequency change.',
+    ui: true,
+    see: { picture: true },
+    steps: [{ moves: true }],
+  },
+  {
+    id: 'en21',
+    ask: 'In two or three sentences: how does a heat pump work?',
+    ui: false,
+  },
 ];

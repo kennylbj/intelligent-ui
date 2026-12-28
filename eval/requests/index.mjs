@@ -12,6 +12,7 @@
  *                     least so many
  *            chartType
  *            tabs     at least so many
+ *            picture  a drawing made of SVG
  *            current  where the steps stand, if they are drawn as steps
  *            fresh    text that wasn't on screen before this step
  * steps    what the user does next, each with its own `see`:
@@ -19,6 +20,9 @@
  *            may      the same, for fields that a right answer may not have
  *            click    a button; ask: what it must put into the message box
  *            changed  the text on screen must differ from before
+ *            moves    a picture must change by itself, if need be after a
+ *                     click on a button that starts it
+ *            drag     a picture must change when something in it is dragged
  */
 import { requests as en } from './en.mjs';
 import { requests as zh } from './zh.mjs';

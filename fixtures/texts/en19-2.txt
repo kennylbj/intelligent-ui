@@ -1,0 +1,27 @@
+F
+F′
+Image
+Object
+Drag the blue object along the axis. Rays: parallel → through F′, straight through the centre, and through F → parallel.
+Focal length f
+：10
+cm
+Object height
+：6
+cm
+Reset
+Object distance
+25.0
+cm
+Image distance
+16.7
+cm
+Magnification
+-0.67
+×
+Image height
+4.0
+cm
+Real image
+Inverted
+Reduced

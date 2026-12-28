@@ -1,0 +1,48 @@
+Kármán line · 100 km
+0
+20 km
+40 km
+60 km
+80 km
+100 km
+120 km
+Thrust 7.60 MN
+Weight 5.05 MN
+Start
+Reset
+Engine throttle
+：100
+%
+Thrust beats weight (thrust-to-weight 1.50). Press Start and it lifts off.
+Time
+0
+s
+Altitude
+0.00
+km
+Speed
+0
+m/s
+Mass
+515
+t
+Thrust / weight
+1.50
+G-force
+1.50
+g
+1
+1. Ignition — push down to go up
+Engines throw hot gas downward; by Newton's third law the rocket is shoved upward. Nothing moves until thrust exceeds the rocket's weight.
+2
+2. Max Q — the thickest air
+Around 10 km the air is still dense while the rocket is already fast, so air pressure peaks and engines are throttled back for a moment.
+3
+3. Stage separation
+The first stage is empty. Its tanks and engines are dead weight, so they are dropped and the second stage takes over.
+4
+4. Second stage in near-vacuum
+With almost no air left, a big-nozzle engine burns for minutes and the light rocket accelerates hard.
+5
+5. Orbit is speed, not altitude
+Staying up needs about 7.8 km/s sideways. Real launches bend over early so the climb becomes horizontal speed.

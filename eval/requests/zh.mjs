@@ -427,4 +427,32 @@ export const requests = [
       { set: [[/用量|用电|电量/, 350]], see: { numbers: [[182.5], [82.5]] } },
     ],
   },
+  {
+    id: 'm1',
+    ask: '用交互动画解释为什么行星在近日点运动得快、在远日点运动得慢',
+    ui: true,
+    see: { picture: true },
+    steps: [{ moves: true }],
+  },
+  {
+    id: 'm2',
+    ask: '用交互动画演示冒泡排序，数据是 5、2、8、1、9、3，可以开始、暂停和重置',
+    ui: true,
+    see: { picture: true },
+    steps: [{ moves: true }],
+  },
+  {
+    id: 'm3',
+    ask: '电梯是怎么运行的？做一个可以操作的动画，让我选择楼层。',
+    ui: true,
+    see: { picture: true },
+  },
+  {
+    id: 'm4',
+    ask: '让我拖动一个点，看看三角形的内角和为什么总是 180 度',
+    ui: true,
+    see: { picture: true },
+    steps: [{ drag: true }],
+  },
+  { id: 't9', ask: '简单说说火箭为什么能在真空里飞。', ui: false },
 ];

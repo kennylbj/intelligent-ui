@@ -18,7 +18,12 @@ const Chat = ({ ask, source }: Shot) => {
       id="shot"
       vertical
       gap={20}
-      style={{ padding: 24, background: token.colorBgContainer }}
+      style={{
+        padding: 24,
+        background: token.colorBgContainer,
+        color: token.colorText,
+        fontFamily: token.fontFamily,
+      }}
     >
       <Typography.Text
         style={{

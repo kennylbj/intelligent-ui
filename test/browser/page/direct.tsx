@@ -1,5 +1,5 @@
 // Runs a program as ordinary React code, to compare the sandbox with.
-import { antdKit } from '@kennylbj/intelligent-ui/antd';
+import { antdKit, useFrame } from '@kennylbj/intelligent-ui/antd';
 import * as React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { compile } from '../../../src/sandbox/compile.js';
@@ -12,6 +12,7 @@ const hooks = {
   useRef: React.useRef,
   useReducer: React.useReducer,
   useEffect: React.useEffect,
+  useFrame,
 };
 const components: Record<string, React.ComponentType<any>> = antdKit.components;
 const box = document.getElementById('root') as HTMLElement;

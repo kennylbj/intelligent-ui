@@ -88,5 +88,9 @@
     "label": "string",
     "onClick": "action",
     "primary": "boolean?"
+  },
+  "Drag": {
+    "onMove": "move",
+    "children": "children"
   }
 }

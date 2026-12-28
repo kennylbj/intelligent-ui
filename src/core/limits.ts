@@ -22,6 +22,10 @@ export const LIMITS = {
    * quadratic time in some scripts.
    */
   word: 1000,
+  /** Characters of the outline of one SVG shape. The rest is cut off. */
+  outline: 100_000,
+  /** Characters of an outline that count as one element. */
+  sizedOutline: 100,
   /** Items of one list. The rest is cut off. */
   items: 2000,
   /** Nesting of elements. */
@@ -55,4 +59,6 @@ export const LIMITS = {
   workers: 6,
   /** Milliseconds between two compiles while the source is still growing. */
   recompile: 80,
+  /** Seconds that may pass between two frames of a moving picture. */
+  frame: 0.1,
 } as const;

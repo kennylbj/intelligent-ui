@@ -189,6 +189,11 @@ const page = {
       : null,
     charts: [...charts.values()],
     tabs: box.querySelectorAll('[role="tabpanel"]').length,
+    /** What the program drew, without the icons of the components. */
+    picture: [...box.querySelectorAll('svg[viewBox]')]
+      .filter((svg) => !svg.closest('.anticon, button, .ant-steps, .ant-empty'))
+      .map((svg) => svg.innerHTML)
+      .join(''),
     values: [...inputs.values()].map(({ label, value }) => [label, value]),
     asks: [...asks],
     errors: [...errors],

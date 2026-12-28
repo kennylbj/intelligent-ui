@@ -15,8 +15,11 @@ export interface SessionOptions {
   /** Names of the components a program may use. */
   names: string[];
   createWorker: () => Worker;
-  /** A new drawing: of a new source, or after an action. */
-  onDrawing: (tree: Node, isNewSource: boolean) => void;
+  /**
+   * A new drawing: of a new source, or after an action. `frame` says that the
+   * program wants to be called before the next frame.
+   */
+  onDrawing: (tree: Node, isNewSource: boolean, frame: boolean) => void;
   /** The final source can't be drawn. Null stands for whatever comes. */
   onBroken: (failure: Failure, source: string | null) => void;
   /** An action failed; the drawing on screen still stands. */
@@ -39,15 +42,22 @@ type Job =
       handler: string;
       args: Value[];
       click: boolean;
-      done: (() => void)[];
+      done: ((failed: boolean) => void)[];
     };
 
 /** After this many Workers in a row had to be ended, the UI is given up. */
 const MAX_KILLS = 2;
 
+/** Where something is that the user drags. */
+const isPosition = (value: Value | undefined): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  Object.keys(value).sort().join() === 'x,y';
+
 /** Values that come in quick succession and replace each other. */
 const isStream = (args: Value[]) =>
-  args.length === 1 && ['number', 'string'].includes(typeof args[0]);
+  args.length === 1 &&
+  (['number', 'string'].includes(typeof args[0]) || isPosition(args[0]));
 
 /**
  * The state may not fit: it can miss something that only the last Worker knew.
@@ -72,6 +82,7 @@ export class Session implements Tenant {
   private kills = 0;
   private closed = false;
   private givenUp = false;
+  private isMoving = false;
 
   private queue: Job[] = [];
   private current: {
@@ -103,7 +114,8 @@ export class Session implements Tenant {
   }
 
   get idle(): boolean {
-    return this.ready && !this.current && this.queue.length === 0;
+    const isBusy = this.current !== null || this.queue.length > 0;
+    return this.ready && !isBusy && !this.isMoving;
   }
 
   get saved(): boolean {
@@ -153,9 +165,21 @@ export class Session implements Tenant {
     this.pool.touch(this);
   }
 
-  /** Runs a handler. Resolves when its effect is drawn, or when it failed. */
-  call(handler: string, args: Value[], click: boolean): Promise<void> {
-    if (this.closed || this.givenUp) return Promise.resolve();
+  /**
+   * Whether a moving picture is on the screen. Such a UI is never idle: between
+   * two frames another one would take its Worker.
+   */
+  set moving(isMoving: boolean) {
+    this.isMoving = isMoving;
+    if (!isMoving) this.pool.rest();
+  }
+
+  /**
+   * Runs a handler. Resolves when its effect is drawn, or when it failed, which
+   * is what it resolves to.
+   */
+  call(handler: string, args: Value[], click: boolean): Promise<boolean> {
+    if (this.closed || this.givenUp) return Promise.resolve(true);
     return new Promise((resolve) => {
       const last = this.queue.at(-1);
       if (
@@ -165,7 +189,7 @@ export class Session implements Tenant {
         last.handler === handler &&
         isStream(args)
       ) {
-        // A slider being dragged: only the newest value matters.
+        // Something being dragged: only the newest value matters.
         last.args = args;
         last.done.push(resolve);
       } else {
@@ -306,7 +330,7 @@ export class Session implements Tenant {
       this.apply(job, message, hasState);
       if (job) {
         this.kills = 0;
-        this.finish(job);
+        this.finish(job, message.error !== undefined);
       }
     }
     this.pump();
@@ -339,11 +363,11 @@ export class Session implements Tenant {
         this.changing = false;
       }
       if (job) {
-        onDrawing(drawing.tree, job.type === 'load');
+        onDrawing(drawing.tree, job.type === 'load', drawing.frame);
       } else if (!hasState) {
         // The UI came back without its state, and has to be shown like that. A
         // click that was waiting for it was meant for something else.
-        onDrawing(drawing.tree, false);
+        onDrawing(drawing.tree, false, drawing.frame);
         this.dropCalls();
       }
       if (error) onError(error);
@@ -371,8 +395,8 @@ export class Session implements Tenant {
     }
   }
 
-  private finish(job: Job): void {
-    if (job.type === 'call') for (const done of job.done) done();
+  private finish(job: Job, failed = false): void {
+    if (job.type === 'call') for (const done of job.done) done(failed);
   }
 
   private dropCalls(): void {
@@ -407,7 +431,7 @@ export class Session implements Tenant {
     this.stop();
     this.pool.release(this);
     if (++this.kills >= MAX_KILLS) {
-      if (job) this.finish(job);
+      if (job) this.finish(job, true);
       this.giveUp('The program does not answer', 'timeout');
       return;
     }
@@ -417,7 +441,7 @@ export class Session implements Tenant {
     };
     if (job?.type === 'call') this.options.onError(failure);
     else this.break(job, failure);
-    if (job) this.finish(job);
+    if (job) this.finish(job, true);
     this.pump();
   }
 

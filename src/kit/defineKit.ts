@@ -24,6 +24,7 @@ interface Values extends Record<ValueType, unknown> {
 
 interface Named extends Values {
   action: () => void;
+  move: (position: { x: number; y: number }) => void;
   children: ReactNode;
 }
 

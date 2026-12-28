@@ -124,6 +124,10 @@ export const spec = /* @__PURE__ */ defineSpec({
     about: 'A button',
     props: { label: 'string', onClick: 'action', primary: 'boolean?' },
   },
+  Drag: {
+    about: 'Goes around SVG elements that the user can drag',
+    props: { onMove: 'move', children: 'children' },
+  },
 });
 
 export type Spec = typeof spec;

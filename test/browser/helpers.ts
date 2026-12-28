@@ -81,8 +81,11 @@ export const look = (page: Page): Promise<string> =>
     const GENERATED =
       /^(id|for|name|_echarts_instance_|data-node-key|aria-(controls|labelledby|owns|activedescendant))$/;
     // Of `useId` in all versions of React that we support, also as Ant Design
-    // writes them.
+    // writes them. Those of a picture get the number of the UI in front.
     const ID = /_r_\w+_|css-var-r\w+|\u00abr\w+\u00bb|:r\w+:/g;
+    const SCOPE = /url\(#ui\d+-/g;
+    // The last digits of a sine differ between QuickJS and the browser.
+    const LONG = /\d+\.\d{7,}/g;
     const box = () => document.querySelector('#ui [data-intelligent-ui]');
     const read = () => {
       const copy = box()?.cloneNode(true) as HTMLElement;
@@ -90,6 +93,13 @@ export const look = (page: Page): Promise<string> =>
       copy.querySelectorAll('canvas').forEach((canvas, i) => {
         canvas.replaceWith(live[i]?.toDataURL() ?? '');
       });
+      // The sandbox fits a picture into its place, and shows what is clickable.
+      for (const picture of copy.querySelectorAll('svg[viewBox]')) {
+        picture.removeAttribute('style');
+        for (const shape of picture.querySelectorAll('[cursor]')) {
+          shape.removeAttribute('cursor');
+        }
+      }
       // The order of attributes depends on when each one was set.
       for (const element of copy.querySelectorAll('*')) {
         const attributes = [...element.attributes]
@@ -102,7 +112,11 @@ export const look = (page: Page): Promise<string> =>
           element.setAttribute(name, value);
         }
       }
-      return copy.innerHTML.replaceAll('><', '>\n<').replace(ID, 'id');
+      return copy.innerHTML
+        .replaceAll('><', '>\n<')
+        .replace(ID, 'id')
+        .replace(SCOPE, 'url(#')
+        .replace(LONG, (number) => Number(number).toFixed(6));
     };
     const isPlotted = (chart: Element) =>
       chart.clientWidth === 0 || chart.querySelector('canvas') !== null;
