@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0
+
+UIs can draw and move.
+
+- SVG tags for pictures, with a fixed list of attributes, and `onClick` on each of them.
+- `useFrame((dt) => …, running)` calls the program before every frame. A picture rests while it is off the screen or the reply is still growing.
+- `<Drag onMove={({ x, y }) => …}>` around SVG elements that the user can drag.
+- `useFrame` is also a hook for ordinary React code, in `/kit` and `/antd`.
+- `move`, a new type of prop for your own components: a function that gets a position.
+- Only what has changed is drawn again.
+- `autoclose` closes a program correctly when the next function after a finished component has only begun, and takes less time.
+- The guide teaches moving pictures. It is about 700 tokens longer than before.
+- The evaluation has 74 requests, 8 of them for moving pictures.
+
+Serve the `worker.js` of this version: one of an earlier version is refused.
+
 ## 0.2.0
 
 The first public version.
