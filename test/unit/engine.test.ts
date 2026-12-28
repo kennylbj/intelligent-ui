@@ -40,6 +40,17 @@ describe('drawing', () => {
     expect(program.find('Slider')?.k).toBe(before);
   });
 
+  test('a component with a name in lower case gets its values', () => {
+    const program = new Program(
+      `export default function App() {
+        const [n, setN] = useState(1);
+        return <Stack>{n}<field value={n} onChange={setN} onClick={setN} /></Stack>;
+      }`,
+    );
+    expect(program.use('field', 'onChange', 42).text).toBe('42');
+    expect(program.use('field', 'onClick', 43).text).toBe('43');
+  });
+
   test('two lists with the same keys do not clash', () => {
     const program = new Program(
       app(

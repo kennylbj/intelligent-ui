@@ -1,18 +1,13 @@
 import type { CSSProperties } from 'react';
 import { LIMITS } from '../core/limits.js';
 import type { Element, Value } from '../core/protocol.js';
+import { SVG_TAGS } from '../core/svg.js';
 
 /*
  * SVG of the program. Its tags are drawn as they are, unlike components, so
- * this file decides what gets through: no tag that loads, links to or runs
- * something, and no attribute that isn't listed here.
+ * this file decides what gets through: only the tags in `SVG_TAGS`, and no
+ * attribute that isn't listed here.
  */
-
-const TAGS = new Set(
-  'svg g path rect circle ellipse line polyline polygon text tspan defs linearGradient radialGradient stop clipPath marker'.split(
-    ' ',
-  ),
-);
 
 /** Numbers, words and outlines. */
 const PLAIN = new Set(
@@ -82,7 +77,7 @@ const toPixels = (length: unknown): number | undefined => {
 
 /** An SVG tag that is drawn. The others belong into an `<svg>`. */
 export const isSvg = (type: string, isInside: boolean): boolean =>
-  TAGS.has(type) && (isInside || type === 'svg');
+  SVG_TAGS.has(type) && (isInside || type === 'svg');
 
 /**
  * The attributes of an SVG element. `scope` keeps the ids of a UI apart from

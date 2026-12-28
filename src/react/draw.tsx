@@ -42,6 +42,8 @@ interface Pass extends Target {
  */
 interface Drawn {
   target: Target;
+  /** The same tag can be a shape inside of a picture, and nothing outside. */
+  isInSvg: boolean;
   size: number;
   result: ReactNode;
 }
@@ -258,14 +260,18 @@ const drawNode = (node: Node, key: string, pass: Pass): ReactNode => {
   if (pass.left < 0) return null;
   if (typeof node === 'string') return drawNew(node, key, pass);
   const before = drawnOf.get(node);
-  if (before?.target === pass.target && before.size <= pass.left) {
+  const { left, target, isInSvg } = pass;
+  if (
+    before?.target === target &&
+    before.isInSvg === isInSvg &&
+    before.size <= left
+  ) {
     pass.left -= before.size;
     return before.result;
   }
-  const { left, target } = pass;
   const result = drawNew(node, key, pass);
   if (pass.left >= 0) {
-    drawnOf.set(node, { target, size: left - pass.left, result });
+    drawnOf.set(node, { target, isInSvg, size: left - pass.left, result });
   }
   return result;
 };

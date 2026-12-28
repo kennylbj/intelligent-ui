@@ -10,6 +10,7 @@ import {
   type Element as OutputElement,
   type Value,
 } from '../../core/protocol.js';
+import { SVG_TAGS } from '../../core/svg.js';
 import { installIntl, type MakeFormatter, type UseFormatter } from './intl.js';
 import {
   type Constants,
@@ -426,9 +427,10 @@ const drawElement = (
   for (const [name, value] of Object.entries(rest)) {
     if (value === undefined) continue;
     // The click on a shape comes with an event, unlike that on a component.
-    const isShape = typeof value === 'function' && /^[a-z]/.test(type);
+    const isShapeClick =
+      name === 'onClick' && typeof value === 'function' && SVG_TAGS.has(type);
     data[name] = toData(
-      isShape ? () => value(CLICK) : value,
+      isShapeClick ? () => value(CLICK) : value,
       `${path}@${name}`,
       0,
       level,
