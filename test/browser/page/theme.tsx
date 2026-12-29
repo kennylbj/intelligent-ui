@@ -10,16 +10,18 @@ import type { ReactNode } from 'react';
 export const Page = ({
   english,
   dark,
+  motion = false,
   children,
 }: {
   english?: boolean;
   dark?: boolean;
+  motion?: boolean;
   children: ReactNode;
 }) => (
   <ConfigProvider
     locale={english ? enUS : zhCN}
     theme={{
-      token: { motion: false },
+      token: { motion },
       algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
     }}
   >

@@ -113,6 +113,8 @@ export const Progress = (props: Props<'Progress'>) => {
         strokeColor={COLORS[toTone(tone) ?? 'info'] ?? 'var(--ui-accent)'}
         railColor={token.colorFillSecondary}
         style={{ lineHeight: 1 }}
+        // Eased, it never catches up with a value that changes in every frame.
+        styles={{ track: { transition: 'none' } }}
       />
     </Box>
   );

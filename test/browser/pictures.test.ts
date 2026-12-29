@@ -114,6 +114,28 @@ const draggable = app(
   'const [at, setAt] = useState([20, 20])',
 );
 
+test('a progress bar keeps up with a picture', async ({ sandbox }) => {
+  await sandbox.page.evaluate(() => window.host.animate(true));
+  await sandbox.show(
+    app(
+      `<svg viewBox="0 0 100 10"><circle cx={t * 50} cy={5} r={2} /></svg>
+       <Progress label="fuel" value={t * 50} />`,
+      'const [t, setT] = useState(0); useFrame((dt) => setT((t) => t + dt), t < 2)',
+    ),
+  );
+  const bar = sandbox.ui.getByRole('progressbar');
+  const measure = () =>
+    bar.evaluate((element) => {
+      const rail = element.getBoundingClientRect().width;
+      const track = [...element.querySelectorAll('*')].at(-1);
+      const drawn = track?.getBoundingClientRect().width ?? 0;
+      const value = Number(element.getAttribute('aria-valuenow'));
+      return { value, behind: value - (100 * drawn) / rail };
+    });
+  await expect.poll(async () => (await measure()).value).toBeGreaterThan(30);
+  expect((await measure()).behind).toBeLessThan(3);
+});
+
 test('dragging gives places in the picture', async ({ sandbox }) => {
   await sandbox.show(draggable);
   await expect(sandbox.ui).toContainText('20,20');
