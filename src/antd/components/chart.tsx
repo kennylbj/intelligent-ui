@@ -8,6 +8,7 @@ import {
   colorsOf,
   format,
   heightOf,
+  isLying,
   type Measure,
   readChart,
   slicesOf,
@@ -33,8 +34,11 @@ const isMotionReduced = (): boolean =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /** All that a movement can't change: everything but the values. */
-const outlineOf = ({ series, ...rest }: ChartData): string =>
-  JSON.stringify([rest, series.map(({ name }) => name)]);
+const outlineOf = (chart: ChartData): string => {
+  const { series, ...rest } = chart;
+  // Bars turn when a value falls below zero.
+  return JSON.stringify([rest, series.map(({ name }) => name), isLying(chart)]);
+};
 
 /** Measures text in the size that ECharts uses. */
 const measureIn = (font: string): Measure => {

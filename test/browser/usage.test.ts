@@ -501,6 +501,8 @@ test.describe('a chart with new values', () => {
     await sandbox.page.waitForTimeout(600);
     return paint(sandbox);
   };
+  const heightOf = ({ ui }: Sandbox) =>
+    ui.locator('canvas').evaluate((c) => c.clientHeight);
   /** Every picture of the chart in the second after a click. */
   const change = ({ ui }: Sandbox, clicks = 1) =>
     ui.evaluate(async (box, times) => {
@@ -551,6 +553,30 @@ test.describe('a chart with new values', () => {
       expect(between.size).toBeGreaterThan(2);
     });
   }
+
+  test('is drawn anew when its bars turn', async ({ sandbox }) => {
+    // Five names of two lines: lying or upright, the chart has the same height.
+    await sandbox.page.addStyleTag({ content: '#ui { width: 240px }' });
+    const list = (...values: number[]) =>
+      JSON.stringify(
+        values.map((v, i) => ({ n: `Department ${'ABCDE'[i]} north`, v })),
+      );
+    const up = list(5, -3, 9, 4, 7);
+    const lying = list(5, 3, 9, 4, 7);
+    for (const [first, second] of [
+      [lying, up],
+      [up, lying],
+    ] as const) {
+      const source = changing('type="bar" y="v"', first, second);
+      const wanted = await show(sandbox, source(1));
+      const height = await heightOf(sandbox);
+      const before = await show(sandbox, source());
+      expect(await heightOf(sandbox)).toBe(height);
+      const seen = new Set(await change(sandbox));
+      seen.delete(before);
+      expect([...seen]).toEqual([wanted]);
+    }
+  });
 
   test('follows fast changes at once', async ({ sandbox }) => {
     const source = changing('type="bar" y="v"', rows(5, 3), rows(2, 8));
