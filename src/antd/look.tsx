@@ -15,6 +15,9 @@ import {
  * figures and fields share one. This is left to CSS, because a component can't
  * tell what its children are, and a field that moved to another parent would
  * lose the cursor. No `:has()`: hosts support browsers without it.
+ *
+ * What is new in a reply fades in. Not in ordinary React code: there, a
+ * component that is defined inside another one is new after every change.
  */
 const CSS = `
 .iui{font-family:var(--ui-font);font-size:var(--ui-size);line-height:1.57;color:var(--ui-ink);overflow-wrap:break-word}
@@ -75,6 +78,11 @@ const CSS = `
 .iui-title~.iui-names{flex:1 0 100%}
 .iui-names>span{display:flex;align-items:baseline;gap:6px;min-width:0}
 
+@keyframes iui-in{from{opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+[data-intelligent-ui] .iui-col>*,[data-intelligent-ui] .iui-row>*{animation:iui-in var(--ui-fade) ease-out}
+}
+
 .iui svg{--ui-line:var(--ui-edge)}
 .iui-dark [data-on-white]{--ui-ink:#1f1f1f;--ui-muted:#595959;--ui-line:#d9d9d9;--ui-panel:#f5f5f5;--ui-soft:#e6f4ff;color:#1f1f1f}
 `;
@@ -122,6 +130,7 @@ const variablesOf = (token: GlobalToken): CSSProperties => {
     '--ui-size': `${token.fontSize}px`,
     '--ui-small': `${token.fontSize - 1}px`,
     '--ui-font': token.fontFamily,
+    '--ui-fade': token.motion ? '160ms' : '0s',
   };
   return variables as CSSProperties;
 };

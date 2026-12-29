@@ -28,7 +28,9 @@ const [all, one] = await Promise.all([
 ]);
 
 if (!all.antd.has('table')) throw new Error('the components are missing');
-for (const sign of ['new Worker', 'WebAssembly', 'data-intelligent-ui']) {
+// The attribute of `<IntelligentUI>`. The stylesheet has it too, without quotes.
+const MARK = '"data-intelligent-ui"';
+for (const sign of ['new Worker', 'WebAssembly', MARK]) {
   if (all.text.includes(sign)) throw new Error(`the sandbox got in: ${sign}`);
 }
 

@@ -480,6 +480,134 @@ test('a chart can change its type', async ({ sandbox }) => {
   }
 });
 
+test.describe('a chart with new values', () => {
+  /** A chart whose values change with a click, and its picture. */
+  const changing =
+    (props: string, first: string, second: string) =>
+    (at = 0) =>
+      app(
+        `<Chart ${props} data={at ? ${second} : ${first}} x="n" />
+       <Button label="change" onClick={() => setAt(1 - at)} />`,
+        `const [at, setAt] = useState(${at})`,
+      );
+  const rows = (...values: (number | null)[]) =>
+    JSON.stringify(values.map((v, i) => ({ n: `n${'abcd'[i]}`, v, w: i })));
+  const paint = ({ ui }: Sandbox) =>
+    ui.locator('canvas').evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  /** Shows a program, and returns its chart once that stands still. */
+  const show = async (sandbox: Sandbox, source: string) => {
+    await sandbox.show(source);
+    await expect(sandbox.ui.locator('canvas')).toHaveCount(1);
+    await sandbox.page.waitForTimeout(600);
+    return paint(sandbox);
+  };
+  /** Every picture of the chart in the second after a click. */
+  const change = ({ ui }: Sandbox, clicks = 1) =>
+    ui.evaluate(async (box, times) => {
+      const seen: string[] = [];
+      const end = performance.now() + 1000;
+      while (performance.now() < end || times > 0) {
+        // One click in every fourth frame.
+        if (times > 0 && seen.length % 4 === 0) {
+          times -= 1;
+          box.querySelector('button')?.click();
+        }
+        await new Promise(requestAnimationFrame);
+        seen.push(box.querySelector('canvas')?.toDataURL() ?? '');
+      }
+      return seen;
+    }, clicks);
+
+  test.beforeEach(({ sandbox }) =>
+    sandbox.page.evaluate(() => window.host.animate(true)),
+  );
+
+  // Whatever is left of the old values would be seen here.
+  for (const [name, props, first, second] of [
+    ['lying bars', 'type="bar" y="v"', rows(5, 3, 9), rows(200, 7000, 1.5)],
+    [
+      'upright bars, some below zero',
+      'type="bar" y={["v", "w"]}',
+      rows(-5, 3, 9, 1),
+      rows(50, null, 900, 1000),
+    ],
+    [
+      'a line',
+      'type="line" y="v"',
+      rows(1, null, 3, 4),
+      rows(9, 8, null, 1000),
+    ],
+    ['a pie', 'type="pie" y="v"', rows(1, 2, 3), rows(3, 1, 9)],
+  ] as const) {
+    test(`moves to them and looks as if new: ${name}`, async ({ sandbox }) => {
+      const source = changing(props, first, second);
+      const wanted = await show(sandbox, source(1));
+      const before = await show(sandbox, source());
+      const seen = await change(sandbox);
+      expect(seen.at(-1)).toBe(wanted);
+      const between = new Set(seen);
+      between.delete(before);
+      between.delete(wanted);
+      expect(between.size).toBeGreaterThan(2);
+    });
+  }
+
+  test('follows fast changes at once', async ({ sandbox }) => {
+    const source = changing('type="bar" y="v"', rows(5, 3), rows(2, 8));
+    const [second, first] = [
+      await show(sandbox, source(1)),
+      await show(sandbox, source()),
+    ];
+    // The first one after a rest moves, and the next one ends that.
+    const seen = await change(sandbox, 6);
+    expect(seen.at(-1)).toBe(first);
+    const still = seen.slice(8).filter((now) => now !== first);
+    expect(new Set(still)).toEqual(new Set([second]));
+  });
+
+  test('does not move if the reader wants less motion', async ({ sandbox }) => {
+    await sandbox.page.emulateMedia({ reducedMotion: 'reduce' });
+    const source = changing('type="bar" y="v"', rows(5, 3), rows(2, 8));
+    const wanted = await show(sandbox, source(1));
+    const before = await show(sandbox, source());
+    const seen = new Set(await change(sandbox));
+    seen.delete(before);
+    expect([...seen]).toEqual([wanted]);
+  });
+});
+
+test('new parts of a UI fade in, if motion is wanted', async ({ sandbox }) => {
+  const { page, ui } = sandbox;
+  const source = app(
+    `<Button label="more" onClick={() => setN(n + 1)} />{n > 0 && <Note text="new" />}`,
+    'const [n, setN] = useState(0)',
+  );
+  const animationsOf = () =>
+    ui
+      .locator('.iui-col > *')
+      .evaluateAll((all) =>
+        all.map((one) => getComputedStyle(one).animationDuration),
+      );
+  await sandbox.show(source);
+  await expect(ui.getByRole('button')).toBeVisible();
+  expect(await animationsOf()).toEqual(['0s']);
+  await page.evaluate(() => window.host.animate(true));
+  await expect.poll(animationsOf).toEqual(['0.16s']);
+  await page.waitForTimeout(300);
+  await ui.getByRole('button').click();
+  await expect(ui.getByText('new')).toBeVisible();
+  // Only what is new.
+  const button = ui.locator('.iui-col > *').first();
+  expect(await button.evaluate((one) => one.getAnimations().length)).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const names = ui
+    .locator('.iui-col > *')
+    .evaluateAll((all) =>
+      all.map((one) => getComputedStyle(one).animationName),
+    );
+  expect(await names).toEqual(['none', 'none']);
+});
+
 test('a chart on a hidden tab fills its place once it is shown', async ({
   sandbox,
 }) => {
