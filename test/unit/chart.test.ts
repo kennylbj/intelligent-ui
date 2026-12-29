@@ -3,8 +3,11 @@ import {
   type ChartData,
   type ChartTheme,
   chartOption,
-  legendOf,
+  heightOf,
+  isLying,
   readChart,
+  slicesOf,
+  unitAbove,
   wrap,
 } from '../../src/antd/chartOption.js';
 
@@ -50,28 +53,16 @@ const read = (type: string, values: unknown[], y: unknown = ['v']) => {
   const data = values.map((v, i) => ({ name: `n${i}`, v, w: 1 }));
   return readChart({ type, data, x: 'name', y }) as ChartData;
 };
-const legend = (chart: ChartData, width: number) =>
-  legendOf(chart, LOOK, width, measure);
+const slices = (values: number[]) => slicesOf(read('pie', values), 'Other');
 
 test('a pie keeps the order of its data, and so its colours', () => {
-  const before = legend(read('pie', [10, 30, 60]), 100);
-  const after = legend(read('pie', [60, 30, 10]), 100);
-  expect(before?.map(({ name }) => name)).toEqual([
-    'n0 10%',
-    'n1 30%',
-    'n2 60%',
-  ]);
-  expect(after?.map(({ name }) => name)).toEqual([
-    'n0 60%',
-    'n1 30%',
-    'n2 10%',
-  ]);
-  expect(after?.map(({ color }) => color)).toEqual(
-    before?.map(({ color }) => color),
-  );
-  expect(new Set(before?.map(({ color }) => color)).size).toBe(3);
+  const shares = (values: number[]) =>
+    slices(values).map(({ name, share }) => `${name} ${share}`);
+  expect(shares([10, 30, 60])).toEqual(['n0 10%', 'n1 30%', 'n2 60%']);
+  expect(shares([60, 30, 10])).toEqual(['n0 60%', 'n1 30%', 'n2 10%']);
+  expect(shares([1, 2])).toEqual(['n0 33.33%', 'n1 66.67%']);
 
-  // The slices are drawn in the order of the legend, with its colours.
+  // The slices are drawn in the order of the list beside them.
   const pie = read('pie', [60, 30, 10]);
   const option = chartOption(pie, LOOK, 100, measure) as {
     color: string[];
@@ -82,12 +73,12 @@ test('a pie keeps the order of its data, and so its colours', () => {
     'n1',
     'n2',
   ]);
-  expect(option.color.slice(0, 3)).toEqual(after?.map(({ color }) => color));
+  expect(new Set(option.color.slice(0, 8)).size).toBe(8);
 });
 
 test('a pie adds up its smallest slices', () => {
-  const all = legend(read('pie', [1, 9, 8, 7, 6, 5, 4, 3, 7]), 100);
-  expect(all?.map(({ name }) => name.split(' ')[0])).toEqual([
+  const all = slices([1, 9, 8, 7, 6, 5, 4, 3, 7]);
+  expect(all.map(({ name }) => name)).toEqual([
     'n1',
     'n2',
     'n3',
@@ -97,22 +88,65 @@ test('a pie adds up its smallest slices', () => {
     'n8',
     'Other',
   ]);
-  expect(all?.at(-1)?.name).toMatch(/ 8%$/);
+  expect(all.at(-1)).toMatchObject({ value: 4, share: '8%' });
 });
 
-test('the names of a pie are around it only where they fit', () => {
-  const chart = read('pie', [50, 50]);
-  expect(legend(chart, 760)).toBeNull();
-  expect(legend(chart, 340)).toHaveLength(2);
-  // On a hidden tab.
-  expect(legend(chart, 0)).toBeNull();
+const compare = (names: string[], value = 1, unit = '') =>
+  readChart({
+    type: 'bar',
+    data: names.map((name) => ({ name, value })),
+    x: 'name',
+    y: 'value',
+    unit,
+  }) as ChartData;
+
+const CITIES = ['Berlin', 'Marseille', 'Sundsvall'];
+
+test.each([
+  ['things without an order', CITIES, 1, true],
+  ['a single thing', ['Berlin'], 1, true],
+  ['months', ['Jan', 'February', 'Mar', 'Apr'], 1, false],
+  ['Chinese months', ['\u4e00\u6708', '\u4e8c\u6708'], 1, false],
+  ['years', ['2023', '2024', '2025'], 1, false],
+  ['numbered things', ['Week 1', 'Week 2', 'Later'], 1, false],
+  ['values below zero', CITIES, -1, false],
+  ['many things', 'abcdefghi'.split(''), 1, false],
+])('bars of %s', (_, names, value, expected) => {
+  expect(isLying(compare(names, value))).toBe(expected);
 });
 
-test('several series are named below the chart', () => {
-  expect(legend(read('bar', [1, 2]), 760)).toBeNull();
-  expect(
-    legend(read('bar', [1, 2], ['v', 'w']), 760)?.map(({ name }) => name),
-  ).toEqual(['v', 'w']);
+test('several series stand beside each other', () => {
+  expect(isLying(read('bar', [1, 2], ['v', 'w']))).toBe(false);
+});
+
+test('a chart is never lower with less room', () => {
+  const chart = compare(['A name of many words', 'x']);
+  const heights = [1000, 300, 100].map((width) =>
+    heightOf(chart, width, measure),
+  );
+  expect(heights).toEqual([...heights].sort((a, b) => a - b));
+  expect(heights[2]).toBeGreaterThan(heights[0] as number);
+  // On a hidden tab, or not measured yet.
+  expect(heightOf(chart, 0, measure)).toBe(heights[0]);
+});
+
+test('a short unit stands behind the values, and any other above them', () => {
+  expect(unitAbove(compare(CITIES, 1, 'kWh'))).toBe('');
+  expect(unitAbove(compare(CITIES, 1, 'thousand USD'))).toBe('thousand USD');
+  expect(unitAbove(compare(['Jan', 'Feb'], 1, 'kWh'))).toBe('kWh');
+});
+
+test.each([
+  ['as many as there is room for', 2, false],
+  ['too close to each other', 2_000_000, true],
+])('an axis is there for values that are %s', (_, value, expected) => {
+  const option = chartOption(
+    compare(['Jan', 'Feb', 'Mar'], value),
+    LOOK,
+    200,
+    measure,
+  ) as { yAxis: { axisLabel: { show: boolean } } };
+  expect(option.yAxis.axisLabel.show).toBe(expected);
 });
 
 test.each([

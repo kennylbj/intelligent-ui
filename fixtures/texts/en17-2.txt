@@ -11,7 +11,7 @@ Weight 5.05 MN
 Start
 Reset
 Engine throttle
-：100
+100
 %
 Thrust beats weight (thrust-to-weight 1.50). Press Start and it lifts off.
 Time

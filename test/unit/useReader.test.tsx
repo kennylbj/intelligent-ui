@@ -46,7 +46,7 @@ test.each([undefined, enUS])(
   (locale) => {
     show(locale);
     expect(screen.getByText('Yes')).toBeTruthy();
-    expect(document.querySelector('label')?.textContent).toBe('Weight: 5 kg');
+    expect(document.querySelector('label')?.textContent).toBe('Weight 5 kg');
   },
 );
 
@@ -58,7 +58,5 @@ test('takes a locale without a name for English', () => {
 test('speaks Chinese where Ant Design does', () => {
   show(zhCN);
   expect(screen.getByText(zh.yes)).toBeTruthy();
-  expect(document.querySelector('label')?.textContent).toBe(
-    `Weight${zh.colon}5kg`,
-  );
+  expect(document.querySelector('label')?.textContent).toBe('Weight 5kg');
 });

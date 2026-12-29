@@ -63,6 +63,8 @@ const PICTURE: CSSProperties = {
   display: 'block',
   width: '100%',
   background: '#fff',
+  // As round as the panels of the components around it.
+  borderRadius: 'var(--ui-round, 10px)',
 };
 /** One with a width of its own, such as a symbol in a legend. */
 const SYMBOL: CSSProperties = { maxWidth: '100%' };

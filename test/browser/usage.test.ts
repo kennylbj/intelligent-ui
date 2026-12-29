@@ -75,6 +75,62 @@ test.describe('typing', () => {
     await expect(input).toHaveValue('0');
   });
 
+  test('a number field groups its digits and keeps the cursor', async ({
+    sandbox,
+  }) => {
+    const { ui, page } = sandbox;
+    await sandbox.show(
+      app(
+        `<NumberInput label="price" step={0.01} value={n} onChange={(x) => setN(Math.min(x, 999999))} /><Text content={'n=' + n} />`,
+        'const [n, setN] = useState(1234.5)',
+      ),
+    );
+    const input = ui.getByLabel('price');
+    await expect(input).toHaveValue('1,234.50');
+    await input.press('Home');
+    await input.press('ArrowRight');
+    await page.keyboard.type('98', { delay: 30 });
+    await expect(ui).toContainText('n=198234.5');
+    await input.press('End');
+    await page.keyboard.type('7', { delay: 30 });
+    await expect(ui).toContainText('n=198234.507');
+    await input.blur();
+    await expect(input).toHaveValue('198,234.507');
+
+    // A point at the end stays while the user goes on.
+    await input.fill('');
+    await page.keyboard.type('12.', { delay: 30 });
+    await page.waitForTimeout(50);
+    await expect(input).toHaveValue('12.');
+    await page.keyboard.type('05', { delay: 30 });
+    await expect(ui).toContainText('n=12.05');
+
+    // The program has the last word.
+    await input.fill('');
+    await page.keyboard.type('12345678', { delay: 30 });
+    await expect(ui).toContainText('n=999999');
+    await input.blur();
+    await expect(input).toHaveValue('999,999.00');
+  });
+
+  test('a year has no comma', async ({ sandbox }) => {
+    const { ui } = sandbox;
+    await sandbox.show(
+      app(
+        `<NumberInput label="Start year" value={1850} />
+         <NumberInput label="since" value={2020} />
+         <Slider label="until" min={2000} max={2050} value={2030} />
+         <Slider label="price" min={0} max={5000} value={2030} unit="kg" />`,
+      ),
+    );
+    await expect(ui.getByLabel('Start year')).toHaveValue('1850');
+    await expect(ui.getByLabel('since')).toHaveValue('2020');
+    await expect(ui.getByRole('slider', { name: 'until 2030' })).toBeAttached();
+    await expect(
+      ui.getByRole('slider', { name: 'price 2,030kg' }),
+    ).toBeAttached();
+  });
+
   test('an emptied number field stays within its limits', async ({
     sandbox,
   }) => {
@@ -121,6 +177,22 @@ test('a dragged slider ends at its last value', async ({ sandbox }) => {
   await expect(sandbox.ui).toContainText('n=75');
 });
 
+test('a slider stays in its place at both ends', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      '<Slider label="a" min={0} max={9} value={0} /><Slider label="b" min={0} max={9} value={9} />',
+    ),
+  );
+  const { ui, page } = sandbox;
+  const handles = ui.getByRole('slider');
+  await expect(handles).toHaveCount(2);
+  await page.addStyleTag({ content: '#ui { overflow-x: auto }' });
+  // It grows under the pointer.
+  await handles.last().hover();
+  await page.waitForTimeout(300);
+  expect(await ui.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+});
+
 test('every input reports its value', async ({ sandbox }) => {
   await sandbox.show(
     app(
@@ -148,6 +220,109 @@ test('every input reports its value', async ({ sandbox }) => {
   await expect(ui.locator('p')).toHaveText(
     '{"city":"b","on":true,"ok":true,"tab":"Second"}',
   );
+});
+
+test.describe('a list of choices', () => {
+  const list = (options: string, value = "'a'") =>
+    app(
+      `<Select label="size" value={v} options={${options}} onChange={setV} /><p>{JSON.stringify(v)}</p>`,
+      `const [v, setV] = useState(${value})`,
+    );
+  const FEW =
+    "[{ value: 'a', label: 'Small' }, { value: 'b', label: 'Large' }]";
+
+  test('is all in view if it is short, and works with the keyboard', async ({
+    sandbox,
+  }) => {
+    const { ui } = sandbox;
+    await sandbox.show(list(FEW));
+    const group = ui.getByRole('radiogroup', { name: 'size' });
+    await expect(group.getByRole('radio')).toHaveCount(2);
+    await group.getByRole('radio', { name: 'Small' }).focus();
+    await sandbox.page.keyboard.press('ArrowRight');
+    await expect(ui.locator('p')).toHaveText('"b"');
+    await group.getByText('Small').click();
+    await expect(ui.locator('p')).toHaveText('"a"');
+  });
+
+  test('has nothing chosen as long as the program has no value', async ({
+    sandbox,
+  }) => {
+    const { ui } = sandbox;
+    await sandbox.show(list(FEW, "''"));
+    await expect(ui.getByRole('radio')).toHaveCount(2);
+    await expect(ui.getByRole('radio', { checked: true })).toHaveCount(0);
+    await ui.getByText('Small').click();
+    await expect(ui.getByRole('radio', { checked: true })).toHaveCount(1);
+  });
+
+  for (const [what, options, value] of [
+    ['a value that is not in it', FEW, "'c'"],
+    ['the same value twice', "['a', 'a']", "'a'"],
+    ['long texts', `['a', '${'long '.repeat(12)}']`, "'a'"],
+    ['many choices', "['a', 'b', 'c', 'd', 'e', 'f']", "'a'"],
+    ['a single choice', "['a']", "'a'"],
+  ] as const) {
+    test(`opens with ${what}`, async ({ sandbox }) => {
+      await sandbox.show(list(options, value));
+      await expect(sandbox.ui.getByRole('combobox')).toHaveCount(1);
+      await expect(sandbox.ui.getByRole('radio')).toHaveCount(0);
+    });
+  }
+
+  test('changes its form with its options', async ({ sandbox }) => {
+    const { ui, page } = sandbox;
+    await sandbox.show(
+      list("v === 'b' ? ['a', 'b', 'c', 'd', 'e', 'f'] : ['a', 'b']"),
+    );
+    await ui.getByText('b', { exact: true }).click();
+    await expect(ui.getByRole('combobox')).toHaveCount(1);
+    await ui.getByRole('combobox').click();
+    await page.getByTitle('a', { exact: true }).click();
+    await expect(ui.getByRole('radio', { name: 'a' })).toBeChecked();
+    await expect(ui.locator('p')).toHaveText('"a"');
+  });
+});
+
+test('a table groups amounts, but neither years nor codes', async ({
+  sandbox,
+}) => {
+  await sandbox.show(
+    app(
+      `<Table
+        columns={[{ key: 'name', title: 'Name' }, { key: 'orderId', title: 'Order' }, { key: 'year', title: 'Since' }, { key: 'sum', title: 'Sum' }, { key: 'note', title: 'Note' }]}
+        rows={[{ name: 'A', orderId: 10001, year: 2023, sum: 1234567.891, note: 'x' }, { name: 'B', orderId: 10002, year: 2024, sum: -9000, note: 5 }]}
+      />`,
+    ),
+  );
+  const cells = sandbox.ui.locator('tbody tr:not([aria-hidden]) td');
+  await expect(cells).toHaveText([
+    ...['A', '10001', '2023', '1,234,567.891', 'x'],
+    ...['B', '10002', '2024', '-9,000', '5'],
+  ]);
+  const sides = await cells.evaluateAll((all) =>
+    all.slice(0, 5).map((cell) => getComputedStyle(cell).textAlign),
+  );
+  expect(sides).toEqual(['start', 'right', 'right', 'right', 'start']);
+});
+
+test('figures and fields begin lines of their own', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Slider label="one" value={1} /><Slider label="two" value={2} />
+       <Stat label="three" value={3} /><Stat label="four" value={4} />
+       <NumberInput label="five" value={5} />`,
+    ),
+  );
+  const parts = sandbox.ui.locator('.iui-field, .iui-stat');
+  await expect(parts).toHaveCount(5);
+  const tops = await parts.evaluateAll((all) =>
+    all.map((one) => one.getBoundingClientRect().top),
+  );
+  const [one, two, three, four, five] = tops as number[];
+  expect([two, four]).toEqual([one, three]);
+  expect(three).toBeGreaterThan(one as number);
+  expect(five).toBeGreaterThan(three as number);
 });
 
 test.describe('a growing reply', () => {
@@ -225,6 +400,24 @@ test('a button shows its whole label', async ({ sandbox }) => {
   expect(short).toEqual({ height: 32, isInside: true, isCut: false });
   expect(long).toMatchObject({ isInside: true, isCut: false });
   expect(long?.height).toBeGreaterThan(50);
+});
+
+test('a chart can change its type', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Select label="type" value={type} options={['bar', 'pie', 'line']} onChange={setType} />
+       <Chart type={type} data={[{ n: 'a', v: 1 }, { n: 'b', v: 3 }]} x="n" y="v" />`,
+      "const [type, setType] = useState('bar')",
+    ),
+  );
+  const { ui } = sandbox;
+  for (const type of ['pie', 'line', 'bar']) {
+    await ui.getByText(type, { exact: true }).click();
+    const chart = ui.locator(`[data-chart="${type}"]`);
+    await expect(chart.locator('canvas')).toBeVisible();
+    // Written by ECharts, so the chart in this place is one it knows.
+    await expect(chart).toHaveAttribute('aria-label', /3/);
+  }
 });
 
 test('a chart on a hidden tab fills its place once it is shown', async ({
@@ -334,7 +527,7 @@ test('nothing is cut off on a phone', async ({ sandbox }) => {
   );
   const { ui, page } = sandbox;
   await expect(ui.locator('canvas')).toHaveCount(2);
-  await expect(ui).toContainText('short 75%');
+  await expect(ui.locator('.iui-slice').last()).toContainText('75%');
   await ui.getByLabel('answer').click();
   await expect(page.getByRole('listbox')).toBeAttached();
   const cut = await page.evaluate((text) => {

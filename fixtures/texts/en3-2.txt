@@ -1,3 +1,4 @@
+thousand USD
 这是一个图表，图表类型是折线图，表示Sales。其数据是——January的数据是1200，February的数据是1230，March的数据是1265，April的数据是1290，May的数据是1340，June的数据是1388。
 Summary
 January to June change

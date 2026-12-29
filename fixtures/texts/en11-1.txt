@@ -1,9 +1,9 @@
 Loan
 Loan amount
-[100000]
+[100,000]
 USD
 Annual interest rate
-：3.6
+3.6
 %
 Monthly payment
 8,496.73

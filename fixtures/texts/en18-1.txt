@@ -10,8 +10,8 @@ Crankshaft
 Start
 Reset
 Speed
-：1
+1
 Crank angle
-：0
+0
 °
 Intake valve opens, the piston slides down and draws in air and fuel.

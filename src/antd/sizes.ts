@@ -44,11 +44,14 @@ export const sizes = {
     sizedText(toList(rows, MOST.rows)),
   Steps: ({ items }) =>
     10 + 3 * count(items, MOST.steps) + sizedText(toList(items, MOST.steps)),
-  // The options are drawn when it opens, and only those in view.
-  Select: () => LIMITS.defaultSize,
+  // A few options are drawn at once. More of them are drawn when the list
+  // opens, and only those in view.
+  Select: ({ options }) => LIMITS.defaultSize + 4 * count(options, 5),
   // A canvas takes about a megabyte of memory, or several on a sharp screen.
+  // The names of a pie or of the series are elements of their own.
   Chart: ({ data, y }) => {
-    const marks = count(data, MOST.points) * (count(y, MOST.series) || 1);
-    return 100 + Math.min(marks, MOST.marks) / 10;
+    const series = count(y, MOST.series) || 1;
+    const marks = count(data, MOST.points) * series;
+    return 130 + 3 * series + Math.min(marks, MOST.marks) / 10;
   },
 } satisfies Record<string, SizeOf>;

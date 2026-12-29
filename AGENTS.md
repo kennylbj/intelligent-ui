@@ -26,6 +26,8 @@ pnpm eval:run <name>    # Ask a model all requests in eval/requests (see eval/ru
 pnpm eval:check <name>  # Draw the replies, use them and compare with what is expected
 pnpm playground         # A local page for trying replies
 pnpm screenshots        # The pictures of the README, from recorded replies
+pnpm looks <name>       # Draw 24 recorded replies, light, dark and on a phone
+pnpm looks <old> <new>  # The same, and a page that compares them with older ones
 # Run a single test: pnpm vitest run test/unit/guide.test.ts
 #                    pnpm playwright test usage -g "typing"
 # Record the text of a new reply: RECORD_TEXTS=1 pnpm playwright test replies
@@ -71,6 +73,15 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 - A longer version and another Worker both evaluate the program again, which makes its constants anew. So the state is written down as text and read again before anything is drawn (`src/sandbox/guest/state.ts`). An object of a constant is written as its place, `ITEMS[1]`, and becomes the object in the same place of the new version. If the program has changed it in place, its content is written instead. Sucrase's hot-reload transform tells us the constants.
 - Every drawing carries this text, and a suspended UI goes on from there. What isn't data, such as a function made during a click, can't be written down (`lossy`). A longer version in the same Worker still gets it; another Worker doesn't, so such a UI is the last to lose its Worker.
 - When the last version of a reply, or a UI that comes back, fails with its state, `Session` starts it again without. A click that was waiting for such a UI is dropped. Only the last version is ever reported as broken.
+
+### Look
+
+- `src/antd/look.tsx` holds the one stylesheet, and `Box`, which sets the colours and sizes of the theme as `--ui-…` variables. A component takes a colour from there or from the token, never a fixed one: it has to work in the dark, and on a grey panel as well as on the page.
+- A `Stack` is a row that wraps. A block takes a whole line, while fields and key figures share one. This is CSS, because a field that moved to another parent while a reply grows would lose the cursor. No `:has()` and no container queries: some hosts support browsers without them.
+- Sections are flat, and turn into panels beside each other in a row. Colour is for what is good or bad, so a plain `Note` is grey.
+- `src/antd/figures.ts` decides which numbers get commas. Years, ids and phone numbers don't; the words that tell them apart are in the `Hints` of `locale/`, and both languages are always tried.
+- `Select` shows a few short options at once, and stays a list for a value that isn't one of them.
+- Bars lie on their side when their names have no order. Months, years and numbered things stand upright.
 
 ### Numbers and dates
 
@@ -120,7 +131,7 @@ A version with a hyphen, such as `0.3.0-rc.1`, goes to the npm tag `next`. A ver
 ## Key Conventions
 
 - **Components and props are add-only.** Saved chats contain UI code. A component, a prop or a word that a prop may hold can be added, but never renamed, removed or given another meaning. `test/data/props.json` lists them all, and `test/browser/props.test.ts` checks that each one makes a difference on screen.
-- **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the fixture.
+- **Recorded replies** in `fixtures/` must draw the same as if they ran directly in React, with the text in `fixtures/texts/`. When a change breaks one, fix the change and never the reply. A text is recorded again only where a component is meant to read differently, and no word of the old one may be missing. Commas in numbers don't count as a difference.
 - **A change to the guide needs an evaluation run**: `pnpm eval:run` twice, with a new name each time, then `pnpm eval:check`. At least 95% of the UIs must be right, and no request for plain text may get a UI. The wording was tested with a real model; small edits can change the results. Look at the number of tokens as well: a model that plans a picture too carefully reaches the limit of a chat before it has written anything. Pass the limit of your platform as `max_tokens` in `EVAL_BODY`. `test/data/guide.txt` is the wording that was tested last; a unit test fails while the guide differs from it.
 - **Language**: the guide is in English, and tells the model to use the user's language. Don't name one language alone in it: with only Chinese mentioned, some English requests got Chinese labels. A word that a component adds itself is declared in `src/antd/locale/words.ts`, written in `en.ts` and `zh/text.ts`, and reaches the component through `useReader`.
 - **The checker** `eval/judge.mjs` has its own tests, with right and wrong replies in `test/data/samples.mjs`. When it judges a reply wrongly, add the reply there.

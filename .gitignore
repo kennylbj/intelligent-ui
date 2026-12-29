@@ -13,5 +13,6 @@ playwright-report
 /playground/dist
 /eval/results
 /packed
+/looks
 .env*
 .npmrc

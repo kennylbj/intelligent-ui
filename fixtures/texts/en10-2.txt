@@ -1,3 +1,5 @@
 Q1
 Q2
+thousand USD
 这是一个图表，图表类型是柱状图，表示spending。其数据是——Office的数据是30，Sales的数据是55，IT的数据是42。
+thousand USD

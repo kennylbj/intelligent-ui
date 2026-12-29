@@ -10,6 +10,7 @@
       "!**/.prototype",
       "!fixtures",
       "!eval/results",
+      "!looks",
       "!test-results",
       "!src/guide/template.md"
     ]

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+The components have a new look. Programs and the guide stay as they are, so saved chats get it as well.
+
+- Sections are flat: a title and its content. Side by side in a row, they are panels.
+- Fields and key figures share a line where there is room.
+- Key figures are tiles with a small unit. Their colours for good and bad are easier to read.
+- A `Select` with two to five short options shows them all.
+- Tables align figures at their end. Numbers get commas in tables, sliders and number fields, except years, ids and the like.
+- Bars lie on their side when their names have no order, and the axis is left out where every bar has its value. A single line has a light area below it.
+- A pie has a list of its slices with their values and shares.
+- A `Note` without a tone is grey, and secondary buttons have no border.
+
+With a Content Security Policy for styles, pass the nonce to the `csp` of Ant Design's `ConfigProvider`, as Ant Design itself needs it.
+
 ## 0.3.0
 
 UIs can draw and move.

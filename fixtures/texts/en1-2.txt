@@ -1,12 +1,12 @@
 Loan details
 Loan amount
-[300000]
+[300,000]
 USD
 Annual interest rate
-：6
+6
 %
 Term
-：30
+30
 years
 Result
 Monthly payment
