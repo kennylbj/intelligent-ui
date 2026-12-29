@@ -1,5 +1,6 @@
 import {
   Alert,
+  Progress as AntProgress,
   Steps as AntSteps,
   Table as AntTable,
   Tag as AntTag,
@@ -9,8 +10,8 @@ import {
   theme,
 } from 'antd';
 import { type ReactNode, useMemo } from 'react';
-import { areAmounts, areFigures, groupDigits } from '../figures.js';
-import { Box, isDark } from '../look.js';
+import { areAmounts, areFigures, groupDigits, splitUnit } from '../figures.js';
+import { Box } from '../look.js';
 import {
   oneOf,
   type Props,
@@ -30,27 +31,21 @@ const LINES = { whiteSpace: 'pre-line' } as const;
 /** Units that are a part of the figure, such as 45% and 45\u00b0. */
 const SIGN = /^([%\u2030\u00d7\u2103\u2109]|\u00b0[CF]?)$/;
 
+/** What is good or bad, in the colours of the theme. */
+const COLORS = {
+  info: undefined,
+  success: 'var(--ui-good)',
+  warning: 'var(--ui-warn)',
+  error: 'var(--ui-bad)',
+} as const;
+
 /** Figures such as 2025-03-15 or 8 h 30 min, which stay on one line. */
 const ON_ONE_LINE = /^[ -~]{1,12}$/;
 
 export const Stat = ({ label, value, unit, tone }: Props<'Stat'>) => {
   const { toFigure, toLabel } = useReader();
-  const { token } = theme.useToken();
-  // On a light page the plain colours are too light for text.
-  const colors = isDark(token.colorBgContainer)
-    ? {
-        success: token.colorSuccess,
-        warning: token.colorWarning,
-        error: token.colorError,
-      }
-    : {
-        success: token.colorSuccessTextActive,
-        warning: token.colorWarningTextActive,
-        error: token.colorErrorTextActive,
-      };
-  const color = { ...colors, info: undefined }[toTone(tone) ?? 'info'];
-  const figure = toFigure(value);
-  const after = toLabel(unit);
+  const color = COLORS[toTone(tone) ?? 'info'];
+  const [figure, after] = splitUnit(toFigure(value), toPlain(toLabel(unit)));
   return (
     <>
       <Break to="figures" />
@@ -65,15 +60,61 @@ export const Stat = ({ label, value, unit, tone }: Props<'Stat'>) => {
             {figure}
           </span>
           {after && (
-            <span
-              className={SIGN.test(toPlain(unit)) ? 'iui-sign' : 'iui-unit'}
-            >
+            <span className={SIGN.test(after) ? 'iui-sign' : 'iui-unit'}>
               {after}
             </span>
           )}
         </div>
       </Box>
     </>
+  );
+};
+
+export const Progress = (props: Props<'Progress'>) => {
+  const { label, unit, tone } = props;
+  const { words, toFigure, toLabel } = useReader();
+  const { token } = theme.useToken();
+  // Percentages, and not amounts of money: 77.5% and not 77.50%.
+  const write = (number: number) =>
+    toFigure(number)
+      .replace(/(\.\d*?)0+$/, '$1')
+      .replace(/\.$/, '');
+  const value = toNumber(props.value) ?? 0;
+  const max = toNumber(props.max);
+  const most = max !== undefined && max > 0 ? max : 100;
+  // Without a unit and an end, it can only be a percentage.
+  const behind = toPlain(toLabel(unit ?? (max === undefined ? '%' : '')));
+  const [now, after] = splitUnit(write(value), behind);
+  // 620 of 800, but neither 62 of 100% nor 2 of 6 of 6 steps.
+  const isSaid = behind === '%' || behind.split(/\D+/).includes(String(max));
+  const of =
+    max === undefined || isSaid ? '' : ` / ${splitUnit(write(max), behind)[0]}`;
+  const name = toLabel(label);
+  return (
+    // One below the other, so that the lengths can be compared.
+    <Box className="iui-block iui-field iui-wide">
+      <div className="iui-label">
+        <span>{name}</span>{' '}
+        <span className="iui-now">
+          {now}
+          <span>
+            {of}
+            {words.gap(after)}
+            {after}
+          </span>
+        </span>
+      </div>
+      <AntProgress
+        aria-label={toPlain(name)}
+        // Read aloud, so without many digits.
+        percent={Math.round(Math.min(Math.max(value / most, 0), 1) * 1000) / 10}
+        showInfo={false}
+        size={{ height: 8 }}
+        strokeColor={COLORS[toTone(tone) ?? 'info'] ?? 'var(--ui-accent)'}
+        railColor={token.colorFillSecondary}
+        style={{ lineHeight: 1 }}
+      />
+    </Box>
   );
 };
 

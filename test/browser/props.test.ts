@@ -25,6 +25,10 @@ const EXAMPLES: Record<
     props: { label: '"one"', value: '{1}' },
     other: { label: '"two"', value: '{2}', unit: '"kg"' },
   },
+  Progress: {
+    props: { label: '"one"', value: '{1}' },
+    other: { label: '"two"', value: '{2}', max: '{5}', unit: '"kg"' },
+  },
   Note: { props: { text: '"one"' }, other: { text: '"two"' } },
   Text: {
     props: { content: '"one"' },
@@ -45,6 +49,7 @@ const EXAMPLES: Record<
       x: '"w"',
       y: "{['w']}",
       unit: '"kg"',
+      title: '"one"',
     },
   },
   Tabs: { props: {}, other: { value: '"b"' } },

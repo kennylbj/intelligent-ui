@@ -177,7 +177,7 @@ test('a picture loads nothing and touches nothing else', async ({
         <foreignObject width={50} height={50}><iframe src="/leak" /></foreignObject>
         <animate attributeName="x" to="1" /><set attributeName="href" to="/leak" />
         <rect id="r" width={50} height={50} fill="url(#g)" clipPath="url(#c)" />
-        {['url(/leak)', 'URL(/leak#g)', 'u\\\\72l(/leak)', '\\\\75 rl(/leak)', 'url(#g) url(/leak)', 'image-set("/leak" 1x)'].map((leak, i) =>
+        {['url(/leak)', 'URL(/leak#g)', 'u\\\\72l(/leak)', '\\\\75 rl(/leak)', 'url(#g) url(/leak)', 'image-set("/leak" 1x)', 'var(--ui-ink, url(/leak))', 'var(--leak)'].map((leak, i) =>
           <rect key={i} width={9} height={9} fill={leak} stroke={leak} filter={leak} mask={leak} clipPath={leak} markerEnd={leak} cursor={leak} transform={leak} style={{ fill: leak }} onLoad={leak} />)}
       </svg>`),
   );
@@ -187,7 +187,7 @@ test('a picture loads nothing and touches nothing else', async ({
       'image, use, a, style, script, iframe, foreignObject, filter, feImage, animate, set, #r, #g',
     ),
   ).toHaveCount(0);
-  expect(await sandbox.ui.locator('rect').count()).toBe(8);
+  expect(await sandbox.ui.locator('rect').count()).toBe(10);
   expect(await sandbox.page.evaluate(() => 'PWN' in window)).toBe(false);
   expect(requests.filter((url) => url.includes('leak'))).toEqual([]);
   // The gradient of this picture is found under its new name.
@@ -196,6 +196,47 @@ test('a picture loads nothing and touches nothing else', async ({
     return document.getElementById(id)?.tagName;
   });
   expect(fill).toBe('linearGradient');
+});
+
+test('a picture in the colours of the theme follows it', async ({
+  sandbox,
+}) => {
+  const picture = (color: string) =>
+    `<svg viewBox="0 0 100 50"><rect width={9} height={9} fill="var(--ui-panel)" /><text x={0} y={30}>a</text><circle r={9} fill="${color}" /></svg>`;
+  await sandbox.show(
+    app(['var(--ui-accent)', '#123456', 'red'].map(picture).join('')),
+  );
+  const read = () =>
+    sandbox.ui.locator('svg[viewBox="0 0 100 50"]').evaluateAll((all) =>
+      all.map((svg) => {
+        const [, words] = [...svg.children].map((e) => getComputedStyle(e));
+        return `${getComputedStyle(svg).backgroundColor} ${words?.fill}`;
+      }),
+    );
+  const [WHITE, BLACK] = ['rgb(255, 255, 255)', 'rgb(0, 0, 0)'];
+  const onWhite = [`${WHITE} ${BLACK}`, `${WHITE} ${BLACK}`];
+  await expect.poll(read).toHaveLength(3);
+  expect((await read()).slice(1)).toEqual(onWhite);
+  const box = () =>
+    sandbox.ui.locator('.iui').evaluate((e) => {
+      const style = getComputedStyle(e);
+      return ['ink', 'panel'].map((name) =>
+        style.getPropertyValue(`--ui-${name}`),
+      );
+    });
+  const light = await box();
+  await sandbox.page.evaluate(() => window.host.darken(true));
+  await expect.poll(box).not.toEqual(light);
+  const [themed, ...others] = await read();
+  expect(others).toEqual(onWhite);
+  // Bright words on whatever is behind the picture.
+  expect(themed).toMatch(/^rgba\(0, 0, 0, 0\) rgba?\(255, 255, 255/);
+  // On white, the theme's own colours are those of a light page as well.
+  const panels = await sandbox.ui
+    .locator('rect')
+    .evaluateAll((all) => all.map((rect) => getComputedStyle(rect).fill));
+  expect(panels.slice(1)).toEqual(['rgb(245, 245, 245)', 'rgb(245, 245, 245)']);
+  expect(panels[0]).not.toBe(panels[1]);
 });
 
 test('a picture fits into its place', async ({ sandbox }) => {

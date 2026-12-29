@@ -40,13 +40,16 @@ const INPUTS: Record<string, string> = {
   TextInput: 'text',
 };
 
+/** Components that show figures of the program. */
+const FIGURES = ['Chart', 'Stat', 'Progress'];
+
 /** Words of a component that aren't in the page, or not yet. */
 const drawn = new Map<string, string[]>();
 
 /** Draws the real component and remembers how to use it. */
 const watched = (name: string, Real: ComponentType<any>) => {
   const kind = INPUTS[name];
-  if (!kind && name !== 'Chart' && name !== 'Stat') return Real;
+  if (!kind && !FIGURES.includes(name)) return Real;
   return (props: any) => {
     const id = useId();
     useEffect(() => {

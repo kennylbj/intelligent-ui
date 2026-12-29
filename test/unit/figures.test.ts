@@ -4,6 +4,7 @@ import {
   areFigures,
   decimalsOf,
   groupDigits,
+  joinUnit,
 } from '../../src/antd/figures.js';
 
 test.each([
@@ -15,6 +16,20 @@ test.each([
   ['1e+21', '1e+21'],
 ])('writes %s as %s', (number, expected) => {
   expect(groupDigits(number)).toBe(expected);
+});
+
+test.each([
+  ['1,200', '$', '$1,200'],
+  ['-5', 'US$', '-US$5'],
+  ['3', '\u20ac', '\u20ac3'],
+  ['45', '%', '45%'],
+  ['12', 'kWh', '12 kWh'],
+  ['12', '$/month', '12$/month'],
+  ['\u2014', '$', '\u2014$'],
+  ['7', '', '7'],
+])('joins %s and %s', (figure, unit, expected) => {
+  const gap = (text: string) => (/^[a-z]/i.test(text) ? ' ' : '');
+  expect(joinUnit(figure, unit, gap)).toBe(expected);
 });
 
 test('counts decimals', () => {

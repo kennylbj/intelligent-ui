@@ -84,6 +84,8 @@ export const look = (page: Page): Promise<string> =>
     // writes them. Those of a picture get the number of the UI in front.
     const ID = /_r_\w+_|css-var-r\w+|\u00abr\w+\u00bb|:r\w+:/g;
     const SCOPE = /url\(#ui\d+-/g;
+    // The sandbox adds what a colour of the theme is without a theme.
+    const USUAL = /var\((--ui-\w+), #\w+\)/g;
     // The last digits of a sine differ between QuickJS and the browser.
     const LONG = /\d+\.\d{7,}/g;
     const box = () => document.querySelector('#ui [data-intelligent-ui]');
@@ -96,6 +98,7 @@ export const look = (page: Page): Promise<string> =>
       // The sandbox fits a picture into its place, and shows what is clickable.
       for (const picture of copy.querySelectorAll('svg[viewBox]')) {
         picture.removeAttribute('style');
+        picture.removeAttribute('data-on-white');
         for (const shape of picture.querySelectorAll('[cursor]')) {
           shape.removeAttribute('cursor');
         }
@@ -114,6 +117,7 @@ export const look = (page: Page): Promise<string> =>
       }
       return copy.innerHTML
         .replaceAll('><', '>\n<')
+        .replace(USUAL, 'var($1)')
         .replace(ID, 'id')
         .replace(SCOPE, 'url(#')
         .replace(LONG, (number) => Number(number).toFixed(6));

@@ -12,6 +12,7 @@ const kit = defineKit(
 const target = () => ({
   kit,
   scope: 'ui1-',
+  onWhite: new Set<string>(),
   call: () => Promise.resolve(),
   onCrash: () => {},
 });

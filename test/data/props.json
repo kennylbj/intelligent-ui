@@ -14,6 +14,13 @@
     "unit": "string?",
     "tone": "\"success\"|\"warning\"|\"danger\"?"
   },
+  "Progress": {
+    "label": "string",
+    "value": "number",
+    "max": "number?",
+    "unit": "string?",
+    "tone": "\"success\"|\"warning\"|\"danger\"?"
+  },
   "Note": {
     "text": "string",
     "tone": "\"info\"|\"success\"|\"warning\"|\"error\"?"
@@ -35,7 +42,8 @@
     "data": "object[]",
     "x": "string",
     "y": "string[]",
-    "unit": "string?"
+    "unit": "string?",
+    "title": "string?"
   },
   "Tabs": {
     "children": "children",

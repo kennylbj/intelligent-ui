@@ -1,5 +1,5 @@
 import type { EChartsOption } from 'echarts';
-import { isInOrder } from './figures.js';
+import { isInOrder, joinUnit } from './figures.js';
 import { toList, toNumber, toPlain } from './read.js';
 import { MOST } from './sizes.js';
 
@@ -243,8 +243,7 @@ export const chartOption = (
 ): EChartsOption => {
   const { type, names, series, unit } = chart;
   const isBelowZero = hasNegative(series);
-  const withUnit = (value: unknown) =>
-    `${format(value)}${theme.gap(unit)}${unit}`;
+  const withUnit = (value: unknown) => joinUnit(format(value), unit, theme.gap);
   const quiet = { color: theme.quiet, fontFamily: theme.font };
   const figure = {
     show: true,

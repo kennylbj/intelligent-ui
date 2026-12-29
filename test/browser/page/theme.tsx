@@ -1,4 +1,4 @@
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, theme } from 'antd';
 import enUS from 'antd/locale/en_US';
 import zhCN from 'antd/locale/zh_CN';
 import type { ReactNode } from 'react';
@@ -9,14 +9,19 @@ import type { ReactNode } from 'react';
  */
 export const Page = ({
   english,
+  dark,
   children,
 }: {
   english?: boolean;
+  dark?: boolean;
   children: ReactNode;
 }) => (
   <ConfigProvider
     locale={english ? enUS : zhCN}
-    theme={{ token: { motion: false } }}
+    theme={{
+      token: { motion: false },
+      algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
+    }}
   >
     {children}
   </ConfigProvider>

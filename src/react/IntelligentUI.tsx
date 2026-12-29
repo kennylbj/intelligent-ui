@@ -288,6 +288,7 @@ export const IntelligentUI = ({
     () => ({
       kit,
       scope,
+      onWhite: new Set(),
       call: (handler, args, click) =>
         session?.call(handler, args, click) ?? Promise.resolve(),
       onCrash: (component, error) => {

@@ -1,0 +1,15 @@
+F
+F′
+Focal length f
+90
+cm
+Object distance u
+130
+cm
+Image distance v
+293
+cm
+Magnification |m|
+2.25
+Real, inverted image larger than the object, formed on the far side of the lens (|m| = 2.25).
+Drag the dashed ring at the tip of the object arrow to move it closer or farther and to change its height.

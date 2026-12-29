@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import type { Value } from '../../src/core/protocol.js';
+import type { Element, Value } from '../../src/core/protocol.js';
 import { isSvg, readAttributes, sizeOfSvg } from '../../src/react/svg.js';
 
 const read = (p: Record<string, Value>, type = 'path', isInside = true) =>
-  readAttributes({ t: type, k: '0', p }, isInside, 'ui1-');
+  readAttributes({ t: type, k: '0', p }, isInside, 'ui1-', new Set());
 
 test('tags are drawn in a picture only, as text was before', () => {
   expect(isSvg('svg', false)).toBe(true);
@@ -69,6 +69,29 @@ describe('attributes', () => {
     ).toEqual({});
   });
 
+  test('take the colours of the theme by name', () => {
+    for (const color of [
+      'var(--ui-accent)',
+      ' var( --ui-accent ) ',
+      'var(--ui-accent, red)',
+    ]) {
+      expect(read({ fill: color }), color).toEqual({
+        fill: 'var(--ui-accent, #1677ff)',
+      });
+    }
+    for (const color of [
+      'var(--ui-size)',
+      'var(--ant-color-primary)',
+      'var(--ui-accent, url(/leak))',
+      'var(--ui-accent) url(/leak)',
+      'var(--ui-accent, var(--x))',
+      'var(--ui-constructor)',
+    ]) {
+      expect(read({ fill: color }), color).toEqual({ fill: 'none' });
+    }
+    expect(read({ cursor: 'var(--ui-accent)' })).toEqual({});
+  });
+
   test('that would load a file are dropped', () => {
     for (const url of [
       'url(/leak)',
@@ -110,7 +133,10 @@ describe('attributes', () => {
 
   test('of any length are read in time', () => {
     const start = performance.now();
-    for (const text of [' ', ',', '(', 'rotate(', 'rotate(1) ', 'url(#']) {
+    for (const text of [
+      ...[' ', ',', '(', 'rotate(', 'rotate(1) ', 'url(#'],
+      ...['var(', 'var(--ui-accent,'],
+    ]) {
       const long = text.repeat(20_000);
       read({ transform: long, fill: long, clipPath: `url(#${long}`, id: long });
     }
@@ -151,5 +177,56 @@ describe('the size of a picture', () => {
     const size = (d: string) => sizeOfSvg({ t: 'path', k: '0', p: { d } });
     expect(size('')).toBe(1);
     expect(size('L1,1'.repeat(100))).toBe(5);
+  });
+});
+
+describe('a picture', () => {
+  /** The attributes of a picture with shapes in these colours. */
+  const look = (fills: Value[], onWhite = new Set<string>(), p = {}) => {
+    const c = fills.map((fill, i) => ({ t: 'path', k: `${i}`, p: { fill } }));
+    const group: Element = { t: 'g', k: '0', c };
+    const svg: Element = { t: 'svg', k: '0', p, c: [group] };
+    return readAttributes(svg, false, '', onWhite);
+  };
+
+  test('with nothing but colours of the theme follows it', () => {
+    // A colour that is refused is none.
+    const fills = ['var(--ui-soft)', 'none', 'url(#a)', 'var(--other)'];
+    const { style, ...rest } = look(fills);
+    expect(style).toMatchObject({
+      background: 'var(--ui-paper, #fff)',
+      fill: 'var(--ui-ink, #1f1f1f)',
+    });
+    expect(rest).toEqual({});
+  });
+
+  test('with a colour of its own stays on white', () => {
+    for (const color of ['#123456', 'white', 'rgb(1, 2, 3)']) {
+      const { style, ...rest } = look(['var(--ui-soft)', color]);
+      expect(style).toMatchObject({ background: '#fff' });
+      expect(style).not.toHaveProperty('fill');
+      expect(rest).toEqual({ 'data-on-white': '' });
+    }
+    for (const all of [look(['red']), look([])]) {
+      expect(all.style).toMatchObject({ background: '#fff' });
+      expect(all).not.toHaveProperty('data-on-white');
+    }
+  });
+
+  test('stays on white when its own colour is gone again', () => {
+    const onWhite = new Set<string>();
+    const calm = ['var(--ui-soft)', 'none'];
+    expect(look(calm, onWhite)).not.toHaveProperty('data-on-white');
+    look(['var(--ui-soft)', '#ffd43b'], onWhite);
+    expect(look(calm, onWhite)).toHaveProperty('data-on-white');
+    // Another picture of the same UI doesn't mind.
+    const other = look(calm, onWhite, { viewBox: '0 0 1 1' });
+    expect(other).not.toHaveProperty('data-on-white');
+  });
+
+  test('of a small size has no background', () => {
+    const p = { width: 16, height: 16 };
+    const { style } = look(['var(--ui-good)'], new Set(), p);
+    expect(style).not.toHaveProperty('background');
   });
 });

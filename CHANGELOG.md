@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0
+
+Models can use the colours of the theme, and have a component for progress.
+
+- `var(--ui-accent)` in a picture is a colour of the theme, and so are `ink`, `muted`, `line`, `panel`, `soft`, `good`, `warn` and `bad`. A picture with these colours only follows the theme, also a dark one. Other pictures stay on white.
+- `Progress` shows how far a task or a budget is.
+- `Chart` takes a `title`.
+- Signs of money stand before their amount: $1,200.
+- The guide teaches the above, and asks for no figure twice and for `tone` with good or bad news only. It is as long as before.
+
+Update the page before the model gets the new guide, or together with it: an older version doesn't know `Progress`.
+
 ## 0.4.0
 
 The components have a new look. Programs and the guide stay as they are, so saved chats get it as well.

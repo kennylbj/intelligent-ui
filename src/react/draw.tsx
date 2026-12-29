@@ -22,6 +22,11 @@ export interface Target {
   kit: Kit;
   /** Comes before every id in an SVG, so that no other UI has the same one. */
   scope: string;
+  /**
+   * Pictures that have shown a colour of their own. They stay on white: a spark
+   * that comes and goes must not change what is behind it.
+   */
+  onWhite: Set<string>;
   /** Runs a handler of the program; `click` when a user pressed something. */
   call: (handler: string, args: Value[], click: boolean) => Promise<unknown>;
   onCrash: (component: string, error: unknown) => void;
@@ -300,8 +305,8 @@ const drawNew = (node: Node, key: string, pass: Pass): ReactNode => {
   if (isSvg(type, pass.isInSvg)) {
     const end = take(sizeOfSvg(node), type);
     if (end) return end;
-    const { isInSvg, scope } = pass;
-    const given = readAttributes(node, isInSvg, scope);
+    const { isInSvg, scope, onWhite } = pass;
+    const given = readAttributes(node, isInSvg, scope, onWhite);
     const click = readProp(props.onClick ?? null, 'action', 'onClick', pass);
     if (click) {
       given.onClick = () => void (click as () => unknown)();

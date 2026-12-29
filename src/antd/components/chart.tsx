@@ -1,6 +1,6 @@
 import { Empty, theme } from 'antd';
 import type { ECharts } from 'echarts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ChartData,
   type ChartTheme,
@@ -13,6 +13,7 @@ import {
   slicesOf,
   unitAbove,
 } from '../chartOption.js';
+import { joinUnit } from '../figures.js';
 import { Box, isDark } from '../look.js';
 import { type Props, toList } from '../read.js';
 import { useReader } from '../useReader.js';
@@ -37,25 +38,37 @@ const Dot = ({ color }: { color: string | undefined }) => (
   <span className="iui-dot" style={{ background: color }} />
 );
 
-/** What stands above the chart: the series if there are several, and the unit. */
-const Head = ({ chart, look }: { chart: ChartData; look: ChartTheme }) => {
-  const { series } = chart;
-  const unit = unitAbove(chart);
+/** Above the chart: its title, the series if there are several, and the unit. */
+const Head = ({
+  title,
+  chart,
+  look,
+}: {
+  title: ReactNode;
+  chart: ChartData;
+  look: ChartTheme;
+}) => {
+  const { type, series } = chart;
+  // A pie has a list of its own.
+  const unit = type === 'pie' ? '' : unitAbove(chart);
   const colors = colorsOf(look);
-  if (!unit && series.length < 2) return null;
+  const names = type !== 'pie' && series.length > 1 && (
+    <div className="iui-names">
+      {series.map(({ name }, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: names may be there twice.
+        <span key={i}>
+          <Dot color={colors[i]} />
+          {name}
+        </span>
+      ))}
+    </div>
+  );
+  if (!title && !unit && !names) return null;
   return (
-    <div className="iui-head iui-label">
-      <div className="iui-names">
-        {series.length > 1 &&
-          series.map(({ name }, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: names may be there twice.
-            <span key={i}>
-              <Dot color={colors[i]} />
-              {name}
-            </span>
-          ))}
-      </div>
-      {unit && <span>{unit}</span>}
+    <div className="iui-block iui-head">
+      {title ? <div className="iui-title">{title}</div> : names || <span />}
+      {unit && <span className="iui-label">{unit}</span>}
+      {title && names}
     </div>
   );
 };
@@ -76,7 +89,7 @@ const Slices = ({ chart, look }: { chart: ChartData; look: ChartTheme }) => {
         <div className="iui-slice" key={i}>
           <Dot color={colors[i]} />
           <span>{name}</span>
-          {areShares || <b>{`${format(value)}${look.gap(unit)}${unit}`}</b>}
+          {areShares || <b>{joinUnit(format(value), unit, look.gap)}</b>}
           <span className="iui-share">{share}</span>
         </div>
       ))}
@@ -88,7 +101,7 @@ const Nothing = ({ why }: { why?: string }) => (
   <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={why} />
 );
 
-const Plot = ({ chart }: { chart: ChartData }) => {
+const Plot = ({ title, chart }: { title: ReactNode; chart: ChartData }) => {
   const box = useRef<HTMLDivElement>(null);
   const [plot, setPlot] = useState<ECharts | null>(null);
   const [width, setWidth] = useState(0);
@@ -165,6 +178,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
   );
   return chart.type === 'pie' ? (
     <Box className="iui-block iui-pie">
+      <Head title={title} chart={chart} look={look} />
       <div style={{ position: 'relative', height, flex: `0 0 ${height}px` }}>
         {canvas}
       </div>
@@ -172,7 +186,7 @@ const Plot = ({ chart }: { chart: ChartData }) => {
     </Box>
   ) : (
     <Box className="iui-block" style={{ maxWidth: WIDEST }}>
-      <Head chart={chart} look={look} />
+      <Head title={title} chart={chart} look={look} />
       <div style={{ position: 'relative', height, minWidth: 160 }}>
         {canvas}
       </div>
@@ -181,12 +195,17 @@ const Plot = ({ chart }: { chart: ChartData }) => {
 };
 
 export const Chart = (props: Props<'Chart'>) => {
+  const { toLabel } = useReader();
   const chart = readChart(props);
   if (!chart) return <Nothing />;
   return (
     <>
       {/* The canvas can't move to the other place that it has in a pie. */}
-      <Plot key={chart.type === 'pie' ? 'pie' : 'axes'} chart={chart} />
+      <Plot
+        key={chart.type === 'pie' ? 'pie' : 'axes'}
+        title={toLabel(props.title)}
+        chart={chart}
+      />
       <Cut shown={chart.names.length} all={toList(props.data).length} />
     </>
   );

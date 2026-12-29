@@ -11,19 +11,29 @@ export const spec = /* @__PURE__ */ defineSpec({
       'Arranges its children, one below the other by default; row puts them side by side and wraps',
     props: {
       children: 'children',
-      direction: '"column"|"row"?',
       row: 'boolean?',
     },
+    accepts: { direction: '"column"|"row"?' },
   },
   Section: {
-    about: 'A card with a title that keeps related content together',
+    about: 'A title and its content',
     props: { title: 'string', children: 'children' },
   },
   Stat: {
-    about: 'One key figure',
+    about: 'One key figure. tone is for good or bad news only',
     props: {
       label: 'string',
       value: 'number|string',
+      unit: 'string?',
+      tone: '"success"|"warning"|"danger"?',
+    },
+  },
+  Progress: {
+    about: 'How far a task or a budget is, as a bar. max is 100 by default',
+    props: {
+      label: 'string',
+      value: 'number',
+      max: 'number?',
       unit: 'string?',
       tone: '"success"|"warning"|"danger"?',
     },
@@ -50,17 +60,18 @@ export const spec = /* @__PURE__ */ defineSpec({
   },
   Chart: {
     about:
-      "A chart. data is an array of objects, x is the name of the category field, and y is an array of names of number fields, spelled exactly as in data. The legend shows these names, so name the fields in data in the user's language, as in the example",
+      "A chart. x names the category field of the objects in data, and y their number fields, spelled exactly as in data. These names are the legend, so write them in the user's language",
     props: {
       type: '"bar"|"line"|"pie"',
       data: 'object[]',
       x: 'string',
       y: 'string[]',
       unit: 'string?',
+      title: 'string?',
     },
   },
   Tabs: {
-    about: 'Tabs. Its children are TabItems',
+    about: 'Tabs, each a TabItem',
     props: { children: 'children' },
     accepts: { value: 'bind:string?' },
   },
