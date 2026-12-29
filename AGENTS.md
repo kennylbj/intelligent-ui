@@ -66,7 +66,7 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 - An error in a frame stops the picture until another drawing comes, so that it isn't reported sixty times a second.
 - Every answer is a whole new drawing. `share` puts the old objects back wherever nothing differs, and `drawNode` and React skip those. A component that has crashed ends this once: a new drawing is a new chance.
 - A program names a colour of the theme as `var(--ui-accent)`. `THEME` in `svg.ts` lists the names, and any other variable is refused. They are variables, not words of our own, so that they still work in a UI that has become part of an app: there, the kit sets them. Names are add-only.
-- A picture with colours of the theme only has nothing behind it. One with a colour of its own is drawn on white and stays there (`onWhite`), with the light values of the theme (`data-on-white`): the model chose its colour for a light page.
+- A picture with colours of the theme only has nothing behind it. One with a colour of its own is drawn on white and stays there (`Picture` in `draw.tsx`), with the light values of the theme (`data-on-white`): the model chose its colour for a light page.
 - `useFrame` and `Drag` exist as ordinary React code too. A UI that is moved into an app must behave the same, so don't add anything to pictures that only the sandbox can do. That is why dragging is a component: `onDrag` on a tag is the browser's own event.
 
 ### State

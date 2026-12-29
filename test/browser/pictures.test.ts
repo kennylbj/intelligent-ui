@@ -261,6 +261,42 @@ test('a picture in the colours of the theme follows it', async ({
   expect(panels[0]).not.toBe(panels[1]);
 });
 
+test('only the picture with a colour of its own stays on white', async ({
+  sandbox,
+}) => {
+  // The same place within its section, and the same size.
+  const picture = (fill: string) =>
+    `<svg viewBox="0 0 100 50"><circle r={9} fill=${fill} stroke="var(--ui-line)" /></svg>`;
+  await sandbox.show(
+    app(
+      `<Section title="a">${picture('{hot ? "#ff8a00" : "none"}')}</Section>
+       <Section title="b">${picture('"var(--ui-accent)"')}</Section>
+       <Button label="toggle" onClick={() => setHot(!hot)} />`,
+      'const [hot, setHot] = useState(false)',
+    ),
+  );
+  const pictures = sandbox.ui.locator('svg[viewBox="0 0 100 50"]');
+  const read = () =>
+    pictures.evaluateAll((all) =>
+      all.map((svg) => getComputedStyle(svg).backgroundColor),
+    );
+  const [WHITE, NONE] = ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'];
+  await expect.poll(read).toEqual([NONE, NONE]);
+  await toggle(sandbox);
+  await expect.poll(read).toEqual([WHITE, NONE]);
+  await toggle(sandbox);
+  await expect(pictures.first().locator('circle')).toHaveAttribute(
+    'fill',
+    'none',
+  );
+  expect(await read()).toEqual([WHITE, NONE]);
+  // Another program in the same place begins anew.
+  await sandbox.update(
+    app(`<Section title="c">${picture('"var(--ui-accent)"')}</Section>`),
+  );
+  await expect.poll(read).toEqual([NONE]);
+});
+
 test('a picture fits into its place', async ({ sandbox }) => {
   await sandbox.page.setViewportSize({ width: 900, height: 500 });
   const sizeOf = async (attributes: string) => {
