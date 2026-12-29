@@ -8,6 +8,7 @@ import {
   colorsOf,
   format,
   heightOf,
+  isLying,
   type Measure,
   readChart,
   slicesOf,
@@ -21,6 +22,23 @@ import { Cut } from './layout.js';
 
 /** A canvas takes memory by its size. */
 const WIDEST = 1600;
+
+/**
+ * Milliseconds. A chart moves to its new values, but only if it has been still
+ * for a while: it follows a slider that is dragged, a picture or a reply that
+ * grows at once, or it would never get there.
+ */
+const MOTION = { duration: 300, rest: 400 };
+
+const isMotionReduced = (): boolean =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** All that a movement can't change: everything but the values. */
+const outlineOf = (chart: ChartData): string => {
+  const { series, ...rest } = chart;
+  // Bars turn when a value falls below zero.
+  return JSON.stringify([rest, series.map(({ name }) => name), isLying(chart)]);
+};
 
 /** Measures text in the size that ECharts uses. */
 const measureIn = (font: string): Measure => {
@@ -156,15 +174,49 @@ const Plot = ({ title, chart }: { title: ReactNode; chart: ChartData }) => {
     };
   }, [words]);
 
+  /** What is on the canvas, and since when. */
+  const last = useRef({
+    plot: null as ECharts | null,
+    look: null as ChartTheme | null,
+    outline: '',
+    at: 0,
+  });
+
   // The same data arrives as new objects with every drawing.
   const data = JSON.stringify(chart);
   useEffect(() => {
     // Disposed when the language has just changed: a new one is on its way.
     if (!plot || plot.isDisposed() || width === 0) return;
     plot.resize({ width: 'auto', height });
-    const option = chartOption(JSON.parse(data), look, width, measure);
-    plot.setOption(option, { notMerge: true });
-  }, [plot, data, width, height, look, measure]);
+    const now: ChartData = JSON.parse(data);
+    const option = chartOption(now, look, width, measure);
+    const outline = `${width} ${height} ${outlineOf(now)}`;
+    const at = performance.now();
+    const { current: before } = last;
+    last.current = { plot, look, outline, at };
+    const moves =
+      token.motion &&
+      before.plot === plot &&
+      before.look === look &&
+      before.outline === outline &&
+      at - before.at > MOTION.rest &&
+      !isMotionReduced();
+    if (moves) {
+      plot.setOption(
+        {
+          ...option,
+          animation: true,
+          // Of what is new, such as a figure on the axis, and of the rest.
+          animationDuration: MOTION.duration,
+          animationDurationUpdate: MOTION.duration,
+        },
+        // The axes are made anew. Merged, they would keep old settings.
+        { replaceMerge: ['xAxis', 'yAxis'] },
+      );
+    } else {
+      plot.setOption(option, { notMerge: true });
+    }
+  }, [plot, data, width, height, look, measure, token.motion]);
 
   if (isMissing) return <Nothing why={words.noChart} />;
   // Out of the flow: a canvas has a width of its own. A table would grow to it,

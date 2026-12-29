@@ -86,6 +86,13 @@ Use `pnpm add xxx` to install packages. Code that ends up in the Worker (QuickJS
 - `Select` shows a few short options at once, and stays a list for a value that isn't one of them.
 - Bars lie on their side when their names have no order. Months, years and numbered things stand upright.
 
+### Motion
+
+- New blocks fade in, inside `<IntelligentUI>` only. In ordinary React code, a component defined inside another one is mounted anew with every change, and would flicker.
+- A chart moves to new values if it has been still for 0.4 s. While a slider is dragged, a picture runs or a reply grows, it follows at once. It moves only when nothing but the values has changed; otherwise it is drawn anew (`notMerge`), so that nothing old is left.
+- What changes with every frame must not be eased by Ant Design: the easing starts anew each time and never arrives. `Progress` switches it off.
+- Nothing moves with `motion: false` in the theme, as in most tests, or if the reader's system asks for less motion.
+
 ### Numbers and dates
 
 QuickJS has no `Intl`. `src/sandbox/intl.ts` lets the program use the one of the browser, through two functions that pass numbers and short texts only. They are the only way out of the sandbox, so keep them that small. Whatever they call runs in one go, and not even ending the Worker stops it.

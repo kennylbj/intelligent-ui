@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+UIs move a little, where it helps to follow them.
+
+- New parts of a reply fade in.
+- Bars, lines and slices move to their new values. They follow at once while a slider is dragged or a picture runs.
+
+Nothing moves if the theme of Ant Design has `motion: false`, or if the reader's system asks for less motion.
+
 ## 0.5.0
 
 Models can use the colours of the theme, and have a component for progress.
