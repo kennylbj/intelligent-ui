@@ -86,7 +86,7 @@ const toCamelCase = (name: string): string =>
 
 const NO_COLOR = /^\s*(none|transparent|currentcolor|inherit|url\(.*)\s*$/is;
 
-interface Colors {
+export interface Colors {
   /** From the theme. */
   theme: boolean;
   /** Chosen by the program, for a light page. */
@@ -95,7 +95,7 @@ interface Colors {
 const colorsOf = new WeakMap<Element, Colors>();
 
 /** Which colours a picture has. Unchanged elements are read only once. */
-const readColors = (node: Node): Colors => {
+export const readColors = (node: Node): Colors => {
   if (typeof node === 'string') return { theme: false, own: false };
   const known = colorsOf.get(node);
   if (known) return known;
@@ -148,7 +148,6 @@ export const readAttributes = (
   element: Element,
   isInside: boolean,
   scope: string,
-  onWhite: Set<string>,
 ): Record<string, unknown> => {
   const { t: type, p: props = {} } = element;
   const given: Record<string, unknown> = {};
@@ -161,21 +160,30 @@ export const readAttributes = (
     const width = toPixels(given.width);
     const height = toPixels(given.height);
     if (width && height) given.viewBox ??= `0 0 ${width} ${height}`;
-    const { theme, own } = readColors(element);
-    const place = `${element.k} ${given.viewBox}`;
-    if (own) onWhite.add(place);
-    // Without a colour of its own, a picture follows the theme, also a dark one.
-    const isThemed = theme && !onWhite.has(place);
-    given.style = {
-      ...(width ? SYMBOL : PICTURE),
-      ...(isThemed ? INK : {}),
-      ...(isThemed && !width ? { background: 'var(--ui-paper, #fff)' } : {}),
-      ...(given.viewBox ? SCALED : {}),
-    };
-    // Tells the kit that the other colours have to be readable on white.
-    if (theme && !isThemed && !width) given['data-on-white'] = '';
   }
   return given;
+};
+
+/**
+ * The attributes of a whole picture: its size, and what is behind it. Without a
+ * colour of its own, it follows the theme, also a dark one.
+ */
+export const readLook = (
+  given: Record<string, unknown>,
+  { theme, own }: Colors,
+): Record<string, unknown> => {
+  const width = toPixels(given.width);
+  const isThemed = theme && !own;
+  const style = {
+    ...(width ? SYMBOL : PICTURE),
+    // A style wins over the attribute that the program has given.
+    ...(isThemed && given.fill === undefined ? INK : {}),
+    ...(isThemed && !width ? { background: 'var(--ui-paper, #fff)' } : {}),
+    ...(given.viewBox ? SCALED : {}),
+  };
+  // Tells the kit that the other colours have to be readable on white.
+  const isOnWhite = theme && own && !width;
+  return { ...given, style, ...(isOnWhite ? { 'data-on-white': '' } : {}) };
 };
 
 /** How much one element counts, see `LIMITS.size`. */

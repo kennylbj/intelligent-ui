@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import type { Element, Value } from '../../src/core/protocol.js';
-import { isSvg, readAttributes, sizeOfSvg } from '../../src/react/svg.js';
+import {
+  isSvg,
+  readAttributes,
+  readColors,
+  readLook,
+  sizeOfSvg,
+} from '../../src/react/svg.js';
 
 const read = (p: Record<string, Value>, type = 'path', isInside = true) =>
-  readAttributes({ t: type, k: '0', p }, isInside, 'ui1-', new Set());
+  readAttributes({ t: type, k: '0', p }, isInside, 'ui1-');
 
 test('tags are drawn in a picture only, as text was before', () => {
   expect(isSvg('svg', false)).toBe(true);
@@ -145,18 +151,20 @@ describe('attributes', () => {
 });
 
 describe('the size of a picture', () => {
-  const styleOf = (p: Record<string, Value>) => read(p, 'svg', false).style;
+  const whole = (p: Record<string, Value>) =>
+    readLook(read(p, 'svg', false), { theme: false, own: false });
+  const styleOf = (p: Record<string, Value>) => whole(p).style;
 
   test('is that of its place, and its shape comes from the viewBox', () => {
-    const whole = { width: '100%', height: 'auto', maxHeight: '80vh' };
-    expect(styleOf({ viewBox: '0 0 680 400' })).toMatchObject(whole);
+    const full = { width: '100%', height: 'auto', maxHeight: '80vh' };
+    expect(styleOf({ viewBox: '0 0 680 400' })).toMatchObject(full);
     expect(
       styleOf({ viewBox: '0 0 680 400', width: '100%', height: 400 }),
-    ).toMatchObject(whole);
+    ).toMatchObject(full);
   });
 
   test('can be fixed, but fits into its place', () => {
-    const symbol = read({ width: 16, height: '12px' }, 'svg', false);
+    const symbol = whole({ width: 16, height: '12px' });
     expect(symbol).toMatchObject({ width: 16, viewBox: '0 0 16 12' });
     expect(symbol.style).toEqual({
       maxWidth: '100%',
@@ -182,11 +190,11 @@ describe('the size of a picture', () => {
 
 describe('a picture', () => {
   /** The attributes of a picture with shapes in these colours. */
-  const look = (fills: Value[], onWhite = new Set<string>(), p = {}) => {
+  const look = (fills: Value[], p = {}) => {
     const c = fills.map((fill, i) => ({ t: 'path', k: `${i}`, p: { fill } }));
     const group: Element = { t: 'g', k: '0', c };
     const svg: Element = { t: 'svg', k: '0', p, c: [group] };
-    return readAttributes(svg, false, '', onWhite);
+    return readLook(readAttributes(svg, false, ''), readColors(svg));
   };
 
   test('with nothing but colours of the theme follows it', () => {
@@ -213,20 +221,18 @@ describe('a picture', () => {
     }
   });
 
-  test('stays on white when its own colour is gone again', () => {
-    const onWhite = new Set<string>();
-    const calm = ['var(--ui-soft)', 'none'];
-    expect(look(calm, onWhite)).not.toHaveProperty('data-on-white');
-    look(['var(--ui-soft)', '#ffd43b'], onWhite);
-    expect(look(calm, onWhite)).toHaveProperty('data-on-white');
-    // Another picture of the same UI doesn't mind.
-    const other = look(calm, onWhite, { viewBox: '0 0 1 1' });
-    expect(other).not.toHaveProperty('data-on-white');
+  test('keeps the fill of its own tag', () => {
+    const p = { fill: 'none', stroke: 'var(--ui-accent)' };
+    const { style, fill } = look(['var(--ui-soft)'], p);
+    expect(fill).toBe('none');
+    // It would win over the attribute, and fill every outline.
+    expect(style).not.toHaveProperty('fill');
+    expect(style).toHaveProperty('background', 'var(--ui-paper, #fff)');
   });
 
   test('of a small size has no background', () => {
     const p = { width: 16, height: 16 };
-    const { style } = look(['var(--ui-good)'], new Set(), p);
+    const { style } = look(['var(--ui-good)'], p);
     expect(style).not.toHaveProperty('background');
   });
 });

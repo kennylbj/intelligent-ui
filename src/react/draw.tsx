@@ -5,6 +5,7 @@ import {
   Fragment,
   type ReactNode,
   useEffect,
+  useState,
 } from 'react';
 import { LIMITS } from '../core/limits.js';
 import type { Element, Node, Value } from '../core/protocol.js';
@@ -16,17 +17,19 @@ import {
 } from '../core/spec.js';
 import { cutText, lettersIn } from '../core/text.js';
 import type { Kit } from '../kit/defineKit.js';
-import { isSvg, readAttributes, sizeOfSvg } from './svg.js';
+import {
+  type Colors,
+  isSvg,
+  readAttributes,
+  readColors,
+  readLook,
+  sizeOfSvg,
+} from './svg.js';
 
 export interface Target {
   kit: Kit;
   /** Comes before every id in an SVG, so that no other UI has the same one. */
   scope: string;
-  /**
-   * Pictures that have shown a colour of their own. They stay on white: a spark
-   * that comes and goes must not change what is behind it.
-   */
-  onWhite: Set<string>;
   /** Runs a handler of the program; `click` when a user pressed something. */
   call: (handler: string, args: Value[], click: boolean) => Promise<unknown>;
   onCrash: (component: string, error: unknown) => void;
@@ -156,6 +159,25 @@ const TooMuch = ({
   // After every drawing: what an earlier one reported is forgotten.
   useEffect(() => onCrash(name, new Error('There is too much to draw')));
   return null;
+};
+
+/**
+ * An `<svg>`. Once it has shown a colour of its own, it stays on white: a spark
+ * that comes and goes must not change what is behind it.
+ */
+const Picture = ({
+  given,
+  colors: { theme, own },
+  children,
+}: {
+  given: Record<string, unknown>;
+  colors: Colors;
+  children: ReactNode[];
+}) => {
+  const [wasOwn, setWasOwn] = useState(own);
+  if (own && !wasOwn) setWasOwn(true);
+  const look = readLook(given, { theme, own: own || wasOwn });
+  return createElement('svg', look, ...children);
 };
 
 /** The text of nodes, for places that take nothing else. */
@@ -305,8 +327,8 @@ const drawNew = (node: Node, key: string, pass: Pass): ReactNode => {
   if (isSvg(type, pass.isInSvg)) {
     const end = take(sizeOfSvg(node), type);
     if (end) return end;
-    const { isInSvg, scope, onWhite } = pass;
-    const given = readAttributes(node, isInSvg, scope, onWhite);
+    const { isInSvg, scope } = pass;
+    const given = readAttributes(node, isInSvg, scope);
     const click = readProp(props.onClick ?? null, 'action', 'onClick', pass);
     if (click) {
       given.onClick = () => void (click as () => unknown)();
@@ -315,7 +337,12 @@ const drawNew = (node: Node, key: string, pass: Pass): ReactNode => {
     pass.isInSvg = true;
     const children = drawChildren();
     pass.isInSvg = isInSvg;
-    return createElement(type, { ...given, key }, ...children);
+    if (isInSvg) return createElement(type, { ...given, key }, ...children);
+    return (
+      <Picture key={key} given={given} colors={readColors(node)}>
+        {children}
+      </Picture>
+    );
   }
 
   const { kit, onCrash } = pass;
