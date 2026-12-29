@@ -116,7 +116,7 @@
     "test": "vitest run",
     "test:browser": "playwright test --grep-invert @alone && playwright test --grep @alone --workers=1",
     "test:consumers": "node test/consumers/run.mjs",
-    "eval:run": "node eval/run.mjs",
+    "eval:run": "node --env-file-if-exists=.env eval/run.mjs",
     "eval:check": "node eval/check.mjs",
     "playground": "pnpm build && node playground/serve.mjs",
     "screenshots": "pnpm build && node scripts/screenshots.mjs",
