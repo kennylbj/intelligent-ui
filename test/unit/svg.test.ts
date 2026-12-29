@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import type { Value } from '../../src/core/protocol.js';
-import { isSvg, readAttributes, sizeOfSvg } from '../../src/react/svg.js';
+import type { Element, Value } from '../../src/core/protocol.js';
+import {
+  isSvg,
+  readAttributes,
+  readColors,
+  readLook,
+  sizeOfSvg,
+} from '../../src/react/svg.js';
 
 const read = (p: Record<string, Value>, type = 'path', isInside = true) =>
   readAttributes({ t: type, k: '0', p }, isInside, 'ui1-');
@@ -69,6 +75,29 @@ describe('attributes', () => {
     ).toEqual({});
   });
 
+  test('take the colours of the theme by name', () => {
+    for (const color of [
+      'var(--ui-accent)',
+      ' var( --ui-accent ) ',
+      'var(--ui-accent, red)',
+    ]) {
+      expect(read({ fill: color }), color).toEqual({
+        fill: 'var(--ui-accent, #1677ff)',
+      });
+    }
+    for (const color of [
+      'var(--ui-size)',
+      'var(--ant-color-primary)',
+      'var(--ui-accent, url(/leak))',
+      'var(--ui-accent) url(/leak)',
+      'var(--ui-accent, var(--x))',
+      'var(--ui-constructor)',
+    ]) {
+      expect(read({ fill: color }), color).toEqual({ fill: 'none' });
+    }
+    expect(read({ cursor: 'var(--ui-accent)' })).toEqual({});
+  });
+
   test('that would load a file are dropped', () => {
     for (const url of [
       'url(/leak)',
@@ -110,7 +139,10 @@ describe('attributes', () => {
 
   test('of any length are read in time', () => {
     const start = performance.now();
-    for (const text of [' ', ',', '(', 'rotate(', 'rotate(1) ', 'url(#']) {
+    for (const text of [
+      ...[' ', ',', '(', 'rotate(', 'rotate(1) ', 'url(#'],
+      ...['var(', 'var(--ui-accent,'],
+    ]) {
       const long = text.repeat(20_000);
       read({ transform: long, fill: long, clipPath: `url(#${long}`, id: long });
     }
@@ -119,18 +151,20 @@ describe('attributes', () => {
 });
 
 describe('the size of a picture', () => {
-  const styleOf = (p: Record<string, Value>) => read(p, 'svg', false).style;
+  const whole = (p: Record<string, Value>) =>
+    readLook(read(p, 'svg', false), { theme: false, own: false });
+  const styleOf = (p: Record<string, Value>) => whole(p).style;
 
   test('is that of its place, and its shape comes from the viewBox', () => {
-    const whole = { width: '100%', height: 'auto', maxHeight: '80vh' };
-    expect(styleOf({ viewBox: '0 0 680 400' })).toMatchObject(whole);
+    const full = { width: '100%', height: 'auto', maxHeight: '80vh' };
+    expect(styleOf({ viewBox: '0 0 680 400' })).toMatchObject(full);
     expect(
       styleOf({ viewBox: '0 0 680 400', width: '100%', height: 400 }),
-    ).toMatchObject(whole);
+    ).toMatchObject(full);
   });
 
   test('can be fixed, but fits into its place', () => {
-    const symbol = read({ width: 16, height: '12px' }, 'svg', false);
+    const symbol = whole({ width: 16, height: '12px' });
     expect(symbol).toMatchObject({ width: 16, viewBox: '0 0 16 12' });
     expect(symbol.style).toEqual({
       maxWidth: '100%',
@@ -151,5 +185,54 @@ describe('the size of a picture', () => {
     const size = (d: string) => sizeOfSvg({ t: 'path', k: '0', p: { d } });
     expect(size('')).toBe(1);
     expect(size('L1,1'.repeat(100))).toBe(5);
+  });
+});
+
+describe('a picture', () => {
+  /** The attributes of a picture with shapes in these colours. */
+  const look = (fills: Value[], p = {}) => {
+    const c = fills.map((fill, i) => ({ t: 'path', k: `${i}`, p: { fill } }));
+    const group: Element = { t: 'g', k: '0', c };
+    const svg: Element = { t: 'svg', k: '0', p, c: [group] };
+    return readLook(readAttributes(svg, false, ''), readColors(svg));
+  };
+
+  test('with nothing but colours of the theme follows it', () => {
+    // A colour that is refused is none.
+    const fills = ['var(--ui-soft)', 'none', 'url(#a)', 'var(--other)'];
+    const { style, ...rest } = look(fills);
+    expect(style).toMatchObject({
+      background: 'var(--ui-paper, #fff)',
+      fill: 'var(--ui-ink, #1f1f1f)',
+    });
+    expect(rest).toEqual({});
+  });
+
+  test('with a colour of its own stays on white', () => {
+    for (const color of ['#123456', 'white', 'rgb(1, 2, 3)']) {
+      const { style, ...rest } = look(['var(--ui-soft)', color]);
+      expect(style).toMatchObject({ background: '#fff' });
+      expect(style).not.toHaveProperty('fill');
+      expect(rest).toEqual({ 'data-on-white': '' });
+    }
+    for (const all of [look(['red']), look([])]) {
+      expect(all.style).toMatchObject({ background: '#fff' });
+      expect(all).not.toHaveProperty('data-on-white');
+    }
+  });
+
+  test('keeps the fill of its own tag', () => {
+    const p = { fill: 'none', stroke: 'var(--ui-accent)' };
+    const { style, fill } = look(['var(--ui-soft)'], p);
+    expect(fill).toBe('none');
+    // It would win over the attribute, and fill every outline.
+    expect(style).not.toHaveProperty('fill');
+    expect(style).toHaveProperty('background', 'var(--ui-paper, #fff)');
+  });
+
+  test('of a small size has no background', () => {
+    const p = { width: 16, height: 16 };
+    const { style } = look(['var(--ui-good)'], p);
+    expect(style).not.toHaveProperty('background');
   });
 });

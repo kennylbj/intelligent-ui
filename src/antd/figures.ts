@@ -10,6 +10,25 @@ export const groupDigits = (text: string): string =>
       sign + whole.replace(/\B(?=(\d{3})+$)/g, ','),
   );
 
+/** Signs that stand before their amount: $ and US$. */
+const MONEY = /^[A-Z]{0,2}[$\u20ac\u00a3\u00a5\uffe5]$/;
+
+/** What comes before a unit, and the unit: 45 and %, but $1,200 and nothing. */
+export const splitUnit = (figure: string, unit: string): [string, string] =>
+  MONEY.test(unit) && /^-?\d/.test(figure)
+    ? [figure.replace(/^-?/, (sign) => sign + unit), '']
+    : [figure, unit];
+
+/** A figure with its unit, as one text. */
+export const joinUnit = (
+  figure: string,
+  unit: string,
+  gap: (unit: string) => string,
+): string => {
+  const [before, after] = splitUnit(figure, unit);
+  return `${before}${after && gap(after)}${after}`;
+};
+
 /** How many digits a number has behind its point. */
 export const decimalsOf = (number: number | string): number =>
   String(number).split('.')[1]?.length ?? 0;

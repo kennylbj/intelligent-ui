@@ -306,6 +306,66 @@ test('a table groups amounts, but neither years nor codes', async ({
   expect(sides).toEqual(['start', 'right', 'right', 'right', 'start']);
 });
 
+test('progress says how much of what', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Progress label="Done" value={42} />
+       <Progress label="Budget" value={1240} max={1600} unit="kg" />
+       <Progress label="Tasks" value={3} max={6} />
+       <Progress label="Load" value={130} max={100} unit="%" />
+       <Progress label="Odd" value="much" max={0} />
+       <Progress label="Rate" value={77.5} />
+       <Progress label="Steps" value={2} max={6} unit="of 6 steps" />
+       <Progress label="Spent" value={620} max={1800} unit="$" />`,
+    ),
+  );
+  await expect(sandbox.ui.locator('.iui-label')).toHaveText([
+    'Done 42%',
+    'Budget 1,240 / 1,600kg',
+    'Tasks 3 / 6',
+    'Load 130%',
+    'Odd 0 / 0',
+    'Rate 77.5%',
+    'Steps 2of 6 steps',
+    'Spent $620 / $1,800',
+  ]);
+  const bars = sandbox.ui.getByRole('progressbar');
+  const filled = await bars.evaluateAll((all) =>
+    all.map((bar) => bar.getAttribute('aria-valuenow') ?? ''),
+  );
+  // Older versions of Ant Design leave out the decimals.
+  for (const text of filled) expect(text).toMatch(/^\d+(\.\d)?$/);
+  expect(filled.map(Number).map(Math.floor)).toEqual([
+    ...[42, 77, 50, 100, 0, 77, 33, 34],
+  ]);
+  await expect(bars.nth(1)).toHaveAccessibleName('Budget');
+});
+
+test('signs of money stand before the amount', async ({ sandbox }) => {
+  await sandbox.show(
+    app(
+      `<Stat label="a" value={-1200} unit="$" /><Stat label="b" value="1234.50" unit="US$" />
+       <Stat label="c" value={5} unit="kg" /><Stat label="d" value={NaN} unit="$" />
+       <Slider label="e" value={3000} min={0} max={9000} unit="$" onChange={() => {}} />
+       <NumberInput label="f" value={4000} unit="\u20ac" onChange={() => {}} />
+       <Chart type="pie" data={[{ n: 'x', v: 1500 }, { n: 'y', v: 500 }]} x="n" y="v" unit="$" />`,
+    ),
+  );
+  const { ui } = sandbox;
+  await expect(ui.locator('.iui-figure')).toHaveText([
+    ...['-$1,200', 'US$1,234.50', '5kg', '\u2014$'],
+  ]);
+  await expect(ui.locator('.iui-now')).toHaveText('$3,000');
+  await expect(ui.locator('.iui-slice b')).toHaveText(['$1,500', '$500']);
+  const field = ui.getByRole('spinbutton', { name: 'f' });
+  await expect(field).toHaveValue('4,000');
+  const [sign, box] = await Promise.all([
+    ui.locator('.iui-unit', { hasText: '\u20ac' }).boundingBox(),
+    field.boundingBox(),
+  ]);
+  expect(sign?.x).toBeLessThan(box?.x as number);
+});
+
 test('figures and fields begin lines of their own', async ({ sandbox }) => {
   await sandbox.show(
     app(

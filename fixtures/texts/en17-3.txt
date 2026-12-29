@@ -1,0 +1,35 @@
+Play
+Reset
+Mission time
+0
+s
+Altitude
+0
+km
+Speed
+0.00
+km/s
+Thrust
+100%
+Propellant remaining
+100
+%
+1
+Ignition and liftoff
+Engines light. Once thrust beats the rocket's weight, it rises off the pad.
+2
+Max Q
+Peak aerodynamic pressure — the airframe is pushed hardest here, so the engines throttle down.
+3
+Booster separation
+The first stage is empty and drops away. The second stage lights.
+4
+Fairing jettison
+The nose shell splits off — the air is thin now, so it is dead weight.
+5
+Second-stage cutoff
+Engines stop. The vehicle coasts on the speed it has built up.
+6
+Orbit
+Fast enough sideways that it keeps falling around Earth instead of back down.
+Thrust has to beat weight before anything moves. Staging throws away empty tanks so the rest of the vehicle has far less mass to push, and throttling down at Max Q keeps the airframe from being torn apart.

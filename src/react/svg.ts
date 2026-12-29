@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { LIMITS } from '../core/limits.js';
-import type { Element, Value } from '../core/protocol.js';
+import type { Element, Node, Value } from '../core/protocol.js';
 import { SVG_TAGS } from '../core/svg.js';
 
 /*
@@ -30,9 +30,33 @@ const TRANSFORM =
   /^([\s,]*(matrix|translate|scale|rotate|skewX|skewY)\s*\([^()\\]*\))*\s*$/;
 const COLOR =
   /^\s*(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\s*\([^()\\]*\)\s*$/i;
+/**
+ * Colours of the theme. A component kit sets them as variables, `--ui-ink` and
+ * so on; without one they are as listed here. Any other variable is refused:
+ * the page has some too, and only it knows what is in them.
+ */
+const THEME = new Map([
+  ['accent', '#1677ff'],
+  ['soft', '#e6f4ff'],
+  ['good', '#389e0d'],
+  ['warn', '#d48806'],
+  ['bad', '#d9363e'],
+  ['ink', '#1f1f1f'],
+  ['muted', '#595959'],
+  ['line', '#d9d9d9'],
+  ['panel', '#f5f5f5'],
+]);
+const VARIABLE = /^\s*var\(\s*--ui-([a-z]+)\s*(,[^()\\]*)?\)\s*$/;
 const NAME = '[^\\s"\'()\\\\]+';
 const LINK = new RegExp(`^\\s*url\\(\\s*["']?#(${NAME})["']?\\s*\\)`, 'i');
 const ID = new RegExp(`^${NAME}$`);
+
+/** A colour of the theme as CSS, or undefined for anything else. */
+const readTheme = (value: string): string | undefined => {
+  const [, name = ''] = VARIABLE.exec(value) ?? [];
+  const usual = THEME.get(name);
+  return usual && `var(--ui-${name}, ${usual})`;
+};
 
 /** The value of an attribute, or undefined for one that isn't drawn. */
 const readValue = (
@@ -48,6 +72,8 @@ const readValue = (
   if (!isColor && !LINKS.has(name) && !PLAIN.has(name)) return undefined;
   if (!UNSAFE.test(value)) return value;
   if (isColor && COLOR.test(value)) return value;
+  const theme = isColor && readTheme(value);
+  if (theme) return theme;
   const [, id] = (!PLAIN.has(name) && LINK.exec(value)) || [];
   if (id) return `url(#${scope}${id})`;
   // Without a colour, a shape would be black.
@@ -58,7 +84,38 @@ const readValue = (
 const toCamelCase = (name: string): string =>
   name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
-/** The colours were chosen for a light page, whatever the theme is. */
+const NO_COLOR = /^\s*(none|transparent|currentcolor|inherit|url\(.*)\s*$/is;
+
+export interface Colors {
+  /** From the theme. */
+  theme: boolean;
+  /** Chosen by the program, for a light page. */
+  own: boolean;
+}
+const colorsOf = new WeakMap<Element, Colors>();
+
+/** Which colours a picture has. Unchanged elements are read only once. */
+export const readColors = (node: Node): Colors => {
+  if (typeof node === 'string') return { theme: false, own: false };
+  const known = colorsOf.get(node);
+  if (known) return known;
+  const colors = { theme: false, own: false };
+  for (const [name, value] of Object.entries(node.p ?? {})) {
+    const known = toCamelCase(name);
+    if (typeof value !== 'string' || !COLORS.has(known)) continue;
+    if (readTheme(value)) colors.theme = true;
+    else if (!NO_COLOR.test(String(readValue(known, value, '')))) {
+      colors.own = true;
+    }
+  }
+  for (const child of (node.c ?? []).map(readColors)) {
+    colors.theme ||= child.theme;
+    colors.own ||= child.own;
+  }
+  colorsOf.set(node, colors);
+  return colors;
+};
+
 const PICTURE: CSSProperties = {
   display: 'block',
   width: '100%',
@@ -66,6 +123,8 @@ const PICTURE: CSSProperties = {
   // As round as the panels of the components around it.
   borderRadius: 'var(--ui-round, 10px)',
 };
+/** Of texts and shapes that name no colour. They would be black. */
+const INK: CSSProperties = { fill: `var(--ui-ink, ${THEME.get('ink')})` };
 /** One with a width of its own, such as a symbol in a legend. */
 const SYMBOL: CSSProperties = { maxWidth: '100%' };
 /** Not higher than the screen, or the user can't see the controls as well. */
@@ -86,10 +145,11 @@ export const isSvg = (type: string, isInside: boolean): boolean =>
  * those of the others on the page.
  */
 export const readAttributes = (
-  { t: type, p: props = {} }: Element,
+  element: Element,
   isInside: boolean,
   scope: string,
 ): Record<string, unknown> => {
+  const { t: type, p: props = {} } = element;
   const given: Record<string, unknown> = {};
   for (const [name, value] of Object.entries(props)) {
     const known = toCamelCase(name);
@@ -100,12 +160,30 @@ export const readAttributes = (
     const width = toPixels(given.width);
     const height = toPixels(given.height);
     if (width && height) given.viewBox ??= `0 0 ${width} ${height}`;
-    given.style = {
-      ...(width ? SYMBOL : PICTURE),
-      ...(given.viewBox ? SCALED : {}),
-    };
   }
   return given;
+};
+
+/**
+ * The attributes of a whole picture: its size, and what is behind it. Without a
+ * colour of its own, it follows the theme, also a dark one.
+ */
+export const readLook = (
+  given: Record<string, unknown>,
+  { theme, own }: Colors,
+): Record<string, unknown> => {
+  const width = toPixels(given.width);
+  const isThemed = theme && !own;
+  const style = {
+    ...(width ? SYMBOL : PICTURE),
+    // A style wins over the attribute that the program has given.
+    ...(isThemed && given.fill === undefined ? INK : {}),
+    ...(isThemed && !width ? { background: 'var(--ui-paper, #fff)' } : {}),
+    ...(given.viewBox ? SCALED : {}),
+  };
+  // Tells the kit that the other colours have to be readable on white.
+  const isOnWhite = theme && own && !width;
+  return { ...given, style, ...(isOnWhite ? { 'data-on-white': '' } : {}) };
 };
 
 /** How much one element counts, see `LIMITS.size`. */

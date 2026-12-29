@@ -2,7 +2,9 @@
 //
 //   EVAL_URL=https://host/v1 EVAL_KEY=... EVAL_MODEL=... pnpm eval:run <name> [id,id...]
 //
-// EVAL_URL     an OpenAI-compatible address, without /chat/completions
+// The variables can also be in `.env`, which is never committed.
+//
+// EVAL_URL     an OpenAI-compatible address, with or without /chat/completions
 // EVAL_KEY     its key, if it needs one
 // EVAL_MODEL   the model's name
 // EVAL_BODY    more fields for the request body, as JSON
@@ -78,7 +80,7 @@ writeFileSync(runFile, run);
 const complete = async (messages) => {
   const start = performance.now();
   const response = await fetch(
-    `${EVAL_URL.replace(/\/$/, '')}/chat/completions`,
+    `${EVAL_URL.replace(/\/?(chat\/completions)?\/?$/, '')}/chat/completions`,
     {
       method: 'POST',
       headers: {

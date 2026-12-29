@@ -65,13 +65,18 @@ const CSS = `
 .iui-slices{flex:1 1 220px;min-width:0}
 .iui-slice{display:flex;align-items:baseline;gap:10px;padding:7px 0}
 .iui-slice+.iui-slice{border-top:1px solid var(--ui-line)}
+.iui-pie>.iui-head{margin-bottom:0}
 .iui-dot{flex:none;width:8px;height:8px;border-radius:3px}
 .iui-slice>:nth-child(2){flex:1;min-width:0}
 .iui-slice>b{text-align:end;font-weight:600;font-variant-numeric:tabular-nums}
 .iui-share{flex:none;min-width:56px;text-align:end;color:var(--ui-muted);font-variant-numeric:tabular-nums}
-.iui-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
-.iui-names{display:flex;flex-wrap:wrap;gap:4px 16px;min-width:0}
+.iui-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:8px}
+.iui-names{display:flex;flex-wrap:wrap;gap:4px 16px;min-width:0;font-size:var(--ui-small);line-height:1.55;color:var(--ui-muted)}
+.iui-title~.iui-names{flex:1 0 100%}
 .iui-names>span{display:flex;align-items:baseline;gap:6px;min-width:0}
+
+.iui svg{--ui-line:var(--ui-edge)}
+.iui-dark [data-on-white]{--ui-ink:#1f1f1f;--ui-muted:#595959;--ui-line:#d9d9d9;--ui-panel:#f5f5f5;--ui-soft:#e6f4ff;color:#1f1f1f}
 `;
 
 /** Whether a colour of the theme is a dark one. */
@@ -81,12 +86,38 @@ export const isDark = (color: string): boolean => {
   return light.reduce((sum, part) => sum + part, 0) < 3 * 128;
 };
 
+/**
+ * Programs use some of these in pictures, see `THEME` in `src/react/svg.ts`:
+ * never rename one.
+ */
 const variablesOf = (token: GlobalToken): CSSProperties => {
+  // On a light page, the plain colours of good and bad are too light for text.
+  const tones = isDark(token.colorBgContainer)
+    ? {
+        '--ui-good': token.colorSuccess,
+        '--ui-warn': token.colorWarning,
+        '--ui-bad': token.colorError,
+        // Bright enough to be read on `--ui-soft`.
+        '--ui-accent': token.colorPrimaryHover,
+      }
+    : {
+        '--ui-good': token.colorSuccessTextActive,
+        '--ui-warn': token.colorWarningTextActive,
+        '--ui-bad': token.colorErrorTextActive,
+        '--ui-accent': token.colorPrimary,
+      };
   const variables: Record<`--ui-${string}`, string> = {
+    ...tones,
+    '--ui-soft': token.colorPrimaryBg,
     '--ui-ink': token.colorText,
     '--ui-muted': token.colorTextSecondary,
-    '--ui-line': token.colorBorderSecondary,
+    // Lines let what is behind them through, or they are lost on a colour.
+    '--ui-line': token.colorSplit,
+    // The lines of a picture, which are shapes and not only rules.
+    '--ui-edge': token.colorFill,
     '--ui-panel': token.colorFillTertiary,
+    // Behind a picture. Without a theme it is white.
+    '--ui-paper': 'transparent',
     '--ui-round': `${token.borderRadiusLG + 2}px`,
     '--ui-size': `${token.fontSize}px`,
     '--ui-small': `${token.fontSize - 1}px`,
@@ -115,6 +146,7 @@ export const Box = ({
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const variables = useMemo(() => variablesOf(token), [token]);
   const own = Object.values(variables).join();
+  const scheme = isDark(token.colorBgContainer) ? 'iui iui-dark' : 'iui';
   if (useContext(Above) === own) {
     return (
       <div className={className} style={style}>
@@ -127,7 +159,10 @@ export const Box = ({
       <style href="intelligent-ui" precedence="low" nonce={csp?.nonce}>
         {CSS}
       </style>
-      <div className={`iui ${className}`} style={{ ...variables, ...style }}>
+      <div
+        className={`${scheme} ${className}`}
+        style={{ ...variables, ...style }}
+      >
         {children}
       </div>
     </Above.Provider>

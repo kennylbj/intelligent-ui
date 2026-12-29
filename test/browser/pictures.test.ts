@@ -114,6 +114,28 @@ const draggable = app(
   'const [at, setAt] = useState([20, 20])',
 );
 
+test('a progress bar keeps up with a picture', async ({ sandbox }) => {
+  await sandbox.page.evaluate(() => window.host.animate(true));
+  await sandbox.show(
+    app(
+      `<svg viewBox="0 0 100 10"><circle cx={t * 50} cy={5} r={2} /></svg>
+       <Progress label="fuel" value={t * 50} />`,
+      'const [t, setT] = useState(0); useFrame((dt) => setT((t) => t + dt), t < 2)',
+    ),
+  );
+  const bar = sandbox.ui.getByRole('progressbar');
+  const measure = () =>
+    bar.evaluate((element) => {
+      const rail = element.getBoundingClientRect().width;
+      const track = [...element.querySelectorAll('*')].at(-1);
+      const drawn = track?.getBoundingClientRect().width ?? 0;
+      const value = Number(element.getAttribute('aria-valuenow'));
+      return { value, behind: value - (100 * drawn) / rail };
+    });
+  await expect.poll(async () => (await measure()).value).toBeGreaterThan(30);
+  expect((await measure()).behind).toBeLessThan(3);
+});
+
 test('dragging gives places in the picture', async ({ sandbox }) => {
   await sandbox.show(draggable);
   await expect(sandbox.ui).toContainText('20,20');
@@ -177,7 +199,7 @@ test('a picture loads nothing and touches nothing else', async ({
         <foreignObject width={50} height={50}><iframe src="/leak" /></foreignObject>
         <animate attributeName="x" to="1" /><set attributeName="href" to="/leak" />
         <rect id="r" width={50} height={50} fill="url(#g)" clipPath="url(#c)" />
-        {['url(/leak)', 'URL(/leak#g)', 'u\\\\72l(/leak)', '\\\\75 rl(/leak)', 'url(#g) url(/leak)', 'image-set("/leak" 1x)'].map((leak, i) =>
+        {['url(/leak)', 'URL(/leak#g)', 'u\\\\72l(/leak)', '\\\\75 rl(/leak)', 'url(#g) url(/leak)', 'image-set("/leak" 1x)', 'var(--ui-ink, url(/leak))', 'var(--leak)'].map((leak, i) =>
           <rect key={i} width={9} height={9} fill={leak} stroke={leak} filter={leak} mask={leak} clipPath={leak} markerEnd={leak} cursor={leak} transform={leak} style={{ fill: leak }} onLoad={leak} />)}
       </svg>`),
   );
@@ -187,7 +209,7 @@ test('a picture loads nothing and touches nothing else', async ({
       'image, use, a, style, script, iframe, foreignObject, filter, feImage, animate, set, #r, #g',
     ),
   ).toHaveCount(0);
-  expect(await sandbox.ui.locator('rect').count()).toBe(8);
+  expect(await sandbox.ui.locator('rect').count()).toBe(10);
   expect(await sandbox.page.evaluate(() => 'PWN' in window)).toBe(false);
   expect(requests.filter((url) => url.includes('leak'))).toEqual([]);
   // The gradient of this picture is found under its new name.
@@ -196,6 +218,83 @@ test('a picture loads nothing and touches nothing else', async ({
     return document.getElementById(id)?.tagName;
   });
   expect(fill).toBe('linearGradient');
+});
+
+test('a picture in the colours of the theme follows it', async ({
+  sandbox,
+}) => {
+  const picture = (color: string) =>
+    `<svg viewBox="0 0 100 50"><rect width={9} height={9} fill="var(--ui-panel)" /><text x={0} y={30}>a</text><circle r={9} fill="${color}" /></svg>`;
+  await sandbox.show(
+    app(['var(--ui-accent)', '#123456', 'red'].map(picture).join('')),
+  );
+  const read = () =>
+    sandbox.ui.locator('svg[viewBox="0 0 100 50"]').evaluateAll((all) =>
+      all.map((svg) => {
+        const [, words] = [...svg.children].map((e) => getComputedStyle(e));
+        return `${getComputedStyle(svg).backgroundColor} ${words?.fill}`;
+      }),
+    );
+  const [WHITE, BLACK] = ['rgb(255, 255, 255)', 'rgb(0, 0, 0)'];
+  const onWhite = [`${WHITE} ${BLACK}`, `${WHITE} ${BLACK}`];
+  await expect.poll(read).toHaveLength(3);
+  expect((await read()).slice(1)).toEqual(onWhite);
+  const box = () =>
+    sandbox.ui.locator('.iui').evaluate((e) => {
+      const style = getComputedStyle(e);
+      return ['ink', 'panel'].map((name) =>
+        style.getPropertyValue(`--ui-${name}`),
+      );
+    });
+  const light = await box();
+  await sandbox.page.evaluate(() => window.host.darken(true));
+  await expect.poll(box).not.toEqual(light);
+  const [themed, ...others] = await read();
+  expect(others).toEqual(onWhite);
+  // Bright words on whatever is behind the picture.
+  expect(themed).toMatch(/^rgba\(0, 0, 0, 0\) rgba?\(255, 255, 255/);
+  // On white, the theme's own colours are those of a light page as well.
+  const panels = await sandbox.ui
+    .locator('rect')
+    .evaluateAll((all) => all.map((rect) => getComputedStyle(rect).fill));
+  expect(panels.slice(1)).toEqual(['rgb(245, 245, 245)', 'rgb(245, 245, 245)']);
+  expect(panels[0]).not.toBe(panels[1]);
+});
+
+test('only the picture with a colour of its own stays on white', async ({
+  sandbox,
+}) => {
+  // The same place within its section, and the same size.
+  const picture = (fill: string) =>
+    `<svg viewBox="0 0 100 50"><circle r={9} fill=${fill} stroke="var(--ui-line)" /></svg>`;
+  await sandbox.show(
+    app(
+      `<Section title="a">${picture('{hot ? "#ff8a00" : "none"}')}</Section>
+       <Section title="b">${picture('"var(--ui-accent)"')}</Section>
+       <Button label="toggle" onClick={() => setHot(!hot)} />`,
+      'const [hot, setHot] = useState(false)',
+    ),
+  );
+  const pictures = sandbox.ui.locator('svg[viewBox="0 0 100 50"]');
+  const read = () =>
+    pictures.evaluateAll((all) =>
+      all.map((svg) => getComputedStyle(svg).backgroundColor),
+    );
+  const [WHITE, NONE] = ['rgb(255, 255, 255)', 'rgba(0, 0, 0, 0)'];
+  await expect.poll(read).toEqual([NONE, NONE]);
+  await toggle(sandbox);
+  await expect.poll(read).toEqual([WHITE, NONE]);
+  await toggle(sandbox);
+  await expect(pictures.first().locator('circle')).toHaveAttribute(
+    'fill',
+    'none',
+  );
+  expect(await read()).toEqual([WHITE, NONE]);
+  // Another program in the same place begins anew.
+  await sandbox.update(
+    app(`<Section title="c">${picture('"var(--ui-accent)"')}</Section>`),
+  );
+  await expect.poll(read).toEqual([NONE]);
 });
 
 test('a picture fits into its place', async ({ sandbox }) => {

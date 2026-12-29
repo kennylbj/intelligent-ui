@@ -1,6 +1,14 @@
 import { defineKit } from '../kit/defineKit.js';
 import { Chart } from './components/chart.js';
-import { Note, Stat, Steps, Table, Tag, Text } from './components/display.js';
+import {
+  Note,
+  Progress,
+  Stat,
+  Steps,
+  Table,
+  Tag,
+  Text,
+} from './components/display.js';
 import {
   Button,
   Checkbox,
@@ -22,6 +30,7 @@ export const antdKit = /* @__PURE__ */ defineKit(
     Stack,
     Section,
     Stat,
+    Progress,
     Note,
     Text,
     Tag,
@@ -51,6 +60,7 @@ export {
   Drag,
   Note,
   NumberInput,
+  Progress,
   Section,
   Select,
   Slider,

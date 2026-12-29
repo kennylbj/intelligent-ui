@@ -16,7 +16,7 @@ import {
 import { type ReactNode, useCallback, useId, useMemo, useState } from 'react';
 import { cutText } from '../../core/text.js';
 import { useDraft } from '../../kit/useDraft.js';
-import { areAmounts, decimalsOf, groupDigits } from '../figures.js';
+import { areAmounts, decimalsOf, groupDigits, splitUnit } from '../figures.js';
 import { Box, isDark } from '../look.js';
 import { type Props, toList, toNumber, toPlain } from '../read.js';
 import { MOST } from '../sizes.js';
@@ -88,16 +88,20 @@ export const Slider = (props: Props<'Slider'>) => {
     }),
     [token.colorPrimary, token.colorPrimaryHover, token.colorFillSecondary],
   );
-  const written = shown === undefined ? '' : String(toNode(shown));
+  const number = shown === undefined ? '' : String(toNode(shown));
+  const [written, after] = splitUnit(
+    areAmounts([min, max], [label]) ? groupDigits(number) : number,
+    toPlain(toLabel(unit)),
+  );
   return (
     <Field
       id={id}
       label={toLabel(label)}
       now={
         <>
-          {areAmounts([min, max], [label]) ? groupDigits(written) : written}
-          {words.gap(toPlain(unit))}
-          <span>{toLabel(unit)}</span>
+          {written}
+          {words.gap(after)}
+          <span>{after}</span>
         </>
       }
     >
@@ -156,7 +160,10 @@ export const NumberInput = (props: Props<'NumberInput'>) => {
     },
     [decimals, isAmount],
   );
-  const after = toLabel(unit);
+  const [before, after] = splitUnit('0', toPlain(toLabel(unit)));
+  // Even an empty text would take room.
+  const sign = (text: string) =>
+    text ? <span className="iui-unit">{text}</span> : undefined;
   return (
     <Field id={id} label={toLabel(label)}>
       <InputNumber
@@ -164,7 +171,8 @@ export const NumberInput = (props: Props<'NumberInput'>) => {
         min={least}
         max={most}
         step={toNumber(step)}
-        suffix={after && <span className="iui-unit">{after}</span>}
+        prefix={sign(before.slice(0, -1))}
+        suffix={sign(after)}
         formatter={write}
         // Cleared to type another number: the program gets 0 meanwhile, or the
         // nearest number allowed. The field shows it once the user leaves.

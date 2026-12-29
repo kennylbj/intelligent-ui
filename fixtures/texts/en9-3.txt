@@ -1,0 +1,21 @@
+Allocate the budget
+Training
+300,000
+USD
+Equipment
+400,000
+USD
+Travel
+200,000
+USD
+Budget used
+900,000
+/ 1,000,000
+USD
+Budget
+$1,000,000
+Allocated
+$900,000
+Left to allocate
+$100,000
+$100,000 still available for other priorities.

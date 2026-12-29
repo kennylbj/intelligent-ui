@@ -18,6 +18,9 @@ export interface Shown {
 export interface SandboxPage {
   show(list: Shown[]): void;
   speakEnglish(yes: boolean): void;
+  darken(yes: boolean): void;
+  /** Movements are off, unless a test is about them. */
+  animate(yes: boolean): void;
   asks: string[];
   errors: Failure[];
   /** Messages to the Workers. */
@@ -48,9 +51,13 @@ window.Worker = CountedWorker;
 const App = () => {
   const [list, show] = useState<Shown[]>([]);
   const [english, speakEnglish] = useState(false);
+  const [dark, darken] = useState(false);
+  const [motion, animate] = useState(false);
   const [host] = useState<SandboxPage>(() => ({
     show,
     speakEnglish,
+    darken,
+    animate,
     asks: [],
     errors: [],
     sent,
@@ -66,7 +73,7 @@ const App = () => {
     fallback: <p>failed</p>,
   };
   return (
-    <Page english={english}>
+    <Page english={english} dark={dark} motion={motion}>
       {list.map(({ key, source, streaming }) => (
         <section key={key} id={key}>
           <IntelligentUI

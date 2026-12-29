@@ -64,7 +64,7 @@ A reply that was stopped halfway has no finished program. Pass `autoclose(code) 
 | ---------------------------------------------- | -------------------------------------------------- | ----------------------- |
 | `@kennylbj/intelligent-ui`                     | Component descriptions, guide builder, `autoclose` | –                       |
 | `@kennylbj/intelligent-ui/react`               | `<IntelligentUI>`                                  | React 19                |
-| `@kennylbj/intelligent-ui/antd`                | 19 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
+| `@kennylbj/intelligent-ui/antd`                | 20 Ant Design components, together as `antdKit`    | React 19, antd, echarts |
 | `@kennylbj/intelligent-ui/guide`, `…/guide.md` | The guide for the model                            | –                       |
 | `@kennylbj/intelligent-ui/kit`                 | Helpers for making your own component set          | React 19                |
 | `@kennylbj/intelligent-ui/worker.js`           | The sandbox                                        | –                       |
@@ -96,7 +96,8 @@ export default function App() {
 
 - `useFrame(each, running)` calls `each` before every frame, with the seconds since the last one. A picture rests while the reply is still being written, while it is off the screen, and after an error, until the user does something.
 - `<Drag>` tells where the pointer is, in units of the `viewBox`.
-- SVG is limited to shapes, texts, gradients, clip paths and markers, with a fixed list of attributes. Nothing in it can load a file. A picture is as wide as its place, and always on white, because the model doesn't know the theme.
+- SVG is limited to shapes, texts, gradients, clip paths and markers, with a fixed list of attributes. Nothing in it can load a file. A picture is as wide as its place.
+- `fill="var(--ui-accent)"` takes a colour of the theme. There are also `ink`, `muted`, `line`, `panel`, `soft`, `good`, `warn` and `bad`. A picture with these colours only follows the theme, also a dark one. One with a colour of its own is always on white, because the model doesn't know the theme.
 
 QuickJS runs a program many times slower than the browser would. A few hundred shapes move at 60 frames a second. Pictures that are calculated pixel by pixel, or simulations of thousands of bodies, are too much for it.
 
@@ -214,7 +215,7 @@ pnpm eval:check my-model-1
 
 The first run saves the replies in `eval/results/my-model-1/`. The check draws them, uses them like a person would, and compares the results. A model passes if at least 95% of the UIs are right and no request for plain text got one. Do it twice, because replies vary. The second run needs another name, such as `my-model-2`: replies that are already there aren't asked for again.
 
-`EVAL_PROMPT=file` sends your own system prompt, with `{{guide}}` where the guide belongs. The other settings are at the top of `eval/run.mjs`.
+`EVAL_PROMPT=file` sends your own system prompt, with `{{guide}}` where the guide belongs. The variables can also be in a file `.env`. The other settings are at the top of `eval/run.mjs`.
 
 If only another computer can reach the model, copy `eval/` and `dist/guide.md` there, in the same folders. `node eval/run.mjs my-model-1` needs nothing but Node 22. Then bring back `eval/results/my-model-1/` for the check.
 

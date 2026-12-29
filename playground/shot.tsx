@@ -10,6 +10,8 @@ interface Shot {
   ask?: string;
   source: string;
   dark: boolean;
+  /** Off by default, so that a picture shows the end of every movement. */
+  motion?: boolean;
   chinese?: boolean;
 }
 
@@ -56,7 +58,7 @@ const App = () => {
       locale={shot.chinese ? zhCN : undefined}
       theme={{
         algorithm: shot.dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: { motion: false },
+        token: { motion: shot.motion ?? false },
       }}
     >
       <Chat {...shot} />

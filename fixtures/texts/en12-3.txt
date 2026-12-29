@@ -1,0 +1,21 @@
+Stages completed
+2
+/ 6
+stages
+Request
+Purchase need raised and specified
+Budget approval
+Spending signed off
+3
+Tender
+In progress — suppliers invited and bids being collected
+4
+Evaluation
+Bids compared and awarded
+5
+Contract
+Terms agreed and signed
+6
+Acceptance
+Goods or services received and accepted
+Tender is under way: 2 of 6 stages are complete, and the next milestone is evaluation of the returned bids.

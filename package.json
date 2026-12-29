@@ -1,6 +1,6 @@
 {
   "name": "@kennylbj/intelligent-ui",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Interactive UI in chat replies: JSX written by a model, run in a sandbox, drawn with your own components.",
   "keywords": [
     "ai",
@@ -116,7 +116,7 @@
     "test": "vitest run",
     "test:browser": "playwright test --grep-invert @alone && playwright test --grep @alone --workers=1",
     "test:consumers": "node test/consumers/run.mjs",
-    "eval:run": "node eval/run.mjs",
+    "eval:run": "node --env-file-if-exists=.env eval/run.mjs",
     "eval:check": "node eval/check.mjs",
     "playground": "pnpm build && node playground/serve.mjs",
     "screenshots": "pnpm build && node scripts/screenshots.mjs",
