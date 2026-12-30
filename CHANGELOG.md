@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+The guide is a sixth shorter: 6,728 characters instead of 8,115. In a system prompt, that is about 300 tokens less for every request.
+
+It teaches the same components and rules. Descriptions that only repeat a name are gone, and rules said twice are said once. Programs, saved chats and the API stay as they are.
+
 ## 0.6.0
 
 UIs move a little, where it helps to follow them.
