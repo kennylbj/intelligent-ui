@@ -7,8 +7,7 @@ import { defineSpec } from '../core/spec.js';
  */
 export const spec = /* @__PURE__ */ defineSpec({
   Stack: {
-    about:
-      'Arranges its children, one below the other by default; row puts them side by side and wraps',
+    about: 'Its children are one below the other; row puts them side by side',
     props: {
       children: 'children',
       row: 'boolean?',
@@ -16,7 +15,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     accepts: { direction: '"column"|"row"?' },
   },
   Section: {
-    about: 'A title and its content',
+    about: '',
     props: { title: 'string', children: 'children' },
   },
   Stat: {
@@ -29,7 +28,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Progress: {
-    about: 'How far a task or a budget is, as a bar. max is 100 by default',
+    about: 'max is 100 by default',
     props: {
       label: 'string',
       value: 'number',
@@ -43,7 +42,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     props: { text: 'string', tone: '"info"|"success"|"warning"|"error"?' },
   },
   Text: {
-    about: 'A piece of text',
+    about: '',
     props: { content: 'string', muted: 'boolean?' },
   },
   Tag: {
@@ -54,13 +53,12 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Table: {
-    about:
-      'A table. rows is an array of objects, and the key of each column names a field of them',
+    about: 'The key of each column names a field of the objects in rows',
     props: { columns: '{key,title}[]', rows: 'object[]' },
   },
   Chart: {
     about:
-      "A chart. x names the category field of the objects in data, and y their number fields, spelled exactly as in data. These names are the legend, so write them in the user's language",
+      "x names the category field of the objects in data, and y their number fields, exactly as in data. They are the legend, so name them in the user's language",
     props: {
       type: '"bar"|"line"|"pie"',
       data: 'object[]',
@@ -71,22 +69,21 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Tabs: {
-    about: 'Tabs, each a TabItem',
+    about: 'Holds a TabItem for each',
     props: { children: 'children' },
     accepts: { value: 'bind:string?' },
   },
   TabItem: {
-    about: 'One tab',
+    about: '',
     props: { label: 'string', children: 'children' },
     accepts: { value: 'string?' },
   },
   Steps: {
-    about:
-      'Steps or a timeline. current is the step in progress, counted from 0',
+    about: 'Or a timeline. current counts from 0',
     props: { items: '{title,description?}[]', current: 'number?' },
   },
   Slider: {
-    about: 'A slider',
+    about: '',
     props: {
       label: 'string',
       value: 'bind:number',
@@ -97,7 +94,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   NumberInput: {
-    about: 'A number field',
+    about: '',
     props: {
       label: 'string',
       value: 'bind:number',
@@ -108,7 +105,7 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Select: {
-    about: 'A drop-down list',
+    about: '',
     props: {
       label: 'string',
       value: 'bind:string',
@@ -116,15 +113,15 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Switch: {
-    about: 'A switch',
+    about: '',
     props: { label: 'string', value: 'bind:boolean' },
   },
   Checkbox: {
-    about: 'A checkbox',
+    about: '',
     props: { label: 'string', value: 'bind:boolean' },
   },
   TextInput: {
-    about: 'A text field',
+    about: '',
     props: {
       label: 'string',
       value: 'bind:string',
@@ -132,11 +129,11 @@ export const spec = /* @__PURE__ */ defineSpec({
     },
   },
   Button: {
-    about: 'A button',
+    about: '',
     props: { label: 'string', onClick: 'action', primary: 'boolean?' },
   },
   Drag: {
-    about: 'Goes around SVG elements that the user can drag',
+    about: 'Around SVG elements to drag',
     props: { onMove: 'move', children: 'children' },
   },
 });

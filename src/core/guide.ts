@@ -24,7 +24,8 @@ export const buildGuide = (spec: KitSpec, template: GuideTemplate): string => {
   const line = ([name, component]: [string, ComponentSpec]) => {
     const parts = writeProps(component);
     if (hasChildren(component)) parts.push(template.nested);
-    return `- <${name}> ${component.about}${template.stop}${parts.join('; ')}`;
+    const about = component.about && component.about + template.stop;
+    return `- <${name}> ${about}${parts.join('; ')}`;
   };
   const list = Object.entries(spec).map(line).join('\n');
   return template.text.replace(PLACEHOLDER, () => list);

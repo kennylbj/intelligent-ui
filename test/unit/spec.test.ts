@@ -27,7 +27,7 @@ test('everything that a program could ever use is still there', () => {
 test('the guide is the one that was tested', () => {
   expect(guide).toBe(readFileSync('test/data/guide.txt', 'utf8'));
   // It is a part of every request. For something new, shorten something old.
-  expect(guide.length).toBeLessThanOrEqual(8115);
+  expect(guide.length).toBeLessThanOrEqual(6728);
   // A formatter for Markdown takes these for inline code and shortens them.
   expect(guide).toContain('(```ui, never ```jsx or ```tsx');
 });
